@@ -1,0 +1,89 @@
+"""Combine signed paired R3 results, retaining all estimates, JBI responses and source locations."""
+import argparse
+import json
+import os
+from pathlib import Path
+import tempfile
+
+
+def read(path):
+    return json.loads(path.read_bytes())
+
+
+def assessment(row):
+    result = dict(row)
+    result["estimates"] = []
+    for estimate in row["estimates"]:
+        entry = dict(estimate)
+        entry["evidence"] = {
+            field: {key: value[key] for key in ("component", "location") if value.get(key)}
+            for field, value in estimate.get("evidence", {}).items() if isinstance(value, dict)
+        }
+        result["estimates"].append(entry)
+    return result
+
+
+def assemble(run, output, included_pmids=None):
+    total_articles = total_contexts = 0
+    cohort = read(run / "cohort.json")["records"]
+    with tempfile.NamedTemporaryFile("w", dir=output.parent, delete=False, encoding="utf-8") as stream:
+        partial = Path(stream.name)
+        try:
+            for article in cohort:
+                pmid = article["pmid"]
+                if included_pmids is not None and pmid not in included_pmids:
+                    continue
+                folder = run / "results" / pmid
+                if not (folder / "paired.json").is_file():
+                    continue
+                paired = read(folder / "paired.json")
+                if paired["pmid"] != pmid:
+                    raise ValueError(f"Source receipt identity mismatch for PMID {pmid}")
+                if not paired["downloaded_components_deleted"]:
+                    continue
+                decisions = {"luna": {}, "haiku": {}}
+                models = {"luna": "gpt-6-luna", "haiku": "claude-haiku-5-5"}
+                for filename in paired["results"]:
+                    if Path(filename).name != filename:
+                        raise ValueError("Invalid review filename")
+                    doc = read(folder / filename)
+                    lane = doc["reviewer"]
+                    if doc["pmid"] != pmid or doc["model"] != models[lane]:
+                        raise ValueError(f"Reviewer identity mismatch for PMID {pmid}")
+                    for row in doc["assessment"]["results"]:
+                        cid = row["context_id"]
+                        if cid in decisions[lane]:
+                            raise ValueError(f"Duplicate {lane} review for {cid}")
+                        decisions[lane][cid] = assessment(row)
+                expected = {c["context_id"] for c in article["contexts"]}
+                if any(set(by_id) != expected for by_id in decisions.values()):
+                    raise ValueError(f"Missing or unexpected context for PMID {pmid}")
+                for context in article["contexts"]:
+                    cid = context["context_id"]
+                    out = {"pmid": pmid, "doi": article.get("doi"), "title": article["title"],
+                           **{k: context.get(k) for k in ("scope", "context_id", "exposure", "cancer", "outcome")},
+                           "source_manifest_sha256": paired["source_manifest_sha256"], "models": models}
+                    for lane, prior in (("luna", "Sol"), ("haiku", "Claude")):
+                        baseline = context["r2_baseline_by_track"].get(prior) or {}
+                        out[lane] = {"r2_jbi_grade": (baseline.get("jbi") or {}).get("grade"),
+                                     **decisions[lane][cid]}
+                    stream.write(json.dumps(out, ensure_ascii=False, allow_nan=False, separators=(",", ":"))+"\n")
+                    total_contexts += 1
+                total_articles += 1
+            stream.flush()
+            os.fsync(stream.fileno())
+        except BaseException:
+            partial.unlink(missing_ok=True)
+            raise
+    os.replace(partial, output)
+    return total_articles, total_contexts
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--run", type=Path, default=Path(__file__).resolve().parent)
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    destination = args.output or args.run / "paired_extractions.jsonl"
+    n, contexts = assemble(args.run, destination)
+    print(f"{n} paired articles, {contexts} complete context pairs")

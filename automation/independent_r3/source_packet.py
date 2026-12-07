@@ -7,6 +7,7 @@ unreadable content raises an error instead of being silently omitted.
 from __future__ import annotations
 
 import base64
+from copy import deepcopy
 import hashlib
 import html.parser
 import io
@@ -92,6 +93,22 @@ PDF_REQUIRED_VISUAL_PAGES = {
     "3aaccf70744112d6e6d83d2aa17fdb1ab7fce8d52f5c8e4000cf42972f623365": {6, 7, 8},
     "81fde1479d411871542510d06a07333b4e8a216a7da220ad5a8c4c971dfb15de": {7},
     "d882c87b62778aeed7e250c03bbfb7518ec12538d74243270c9895ba68df825e": {5, 6, 7, 8},
+}
+# Exact-source HTML publications where the complete bibliography is a separate
+# publisher section outside the selected body container. Append only the linked
+# citation entries for this source; generic page chrome and URL attributes stay
+# excluded.
+HTML_APPENDED_SECTIONS_BY_SHA256 = {
+    "a3e3729593bf873aa59ee94716c2a3eb5be4382571a4cf2c5b76f8a944a208e9": {
+        "root": "#backmatter",
+        "selector": ".biblioentry .citation-content",
+        "heading": "REFERENCES",
+    },
+    "cbec6d4c692da20125e2c25ad015c3a9b0f24ee516a517f16c1fd48c38672713": {
+        "root": "#backmatter",
+        "selector": ".biblioentry .citation-content",
+        "heading": "REFERENCES",
+    },
 }
 
 
@@ -343,12 +360,27 @@ def _html_text(data: bytes, component: str, label: str) -> list[dict[str, Any]]:
     except ImportError as exc:
         raise RuntimeError(f"{label}: BeautifulSoup is required for safe HTML article extraction") from exc
     soup = BeautifulSoup(data, "html.parser")
+    source_sha256 = hashlib.sha256(data).hexdigest()
+    appended_sections = []
+    appendix_spec = HTML_APPENDED_SECTIONS_BY_SHA256.get(source_sha256)
+    if appendix_spec:
+        # Preserve a copy before removing bibliography/citation widgets from
+        # the main body scope. These source-bound entries are part of the
+        # requested publication, not generic references elsewhere on the page.
+        root = soup.select_one(appendix_spec["root"])
+        nodes = [deepcopy(node) for node in root.select(appendix_spec["selector"])] if root else []
+        if not nodes:
+            raise ValueError(f"{label}: required source-bound HTML section {appendix_spec['root']!r} is missing")
+        appended_sections.append((appendix_spec["heading"], nodes, root))
     # Prefer the publisher's scientific-body container before falling back to
     # a generic article/main element. Several layouts place site chrome, ads,
     # cookie prompts, and script-visible text inside the outer <article>.
     scope = (soup.select_one(
         ".pg_article #articleContent,.article.fulltext-view,.c-article-body,.article-body,.article__body,.body.u-font-serif,#articleContent"
     ) or soup.find("article") or soup.find("main") or soup.body or soup)
+    for _, _, root in appended_sections:
+        if root is not scope and root in scope.descendants:
+            root.decompose()
     for node in list(scope.select("script,style,noscript,template,nav,footer,form,iframe,button,input,select,textarea,meta,link")):
         node.decompose()
     # Avoid bibliography, citation widgets, publisher menus, and author/citation metadata.
@@ -377,6 +409,12 @@ def _html_text(data: bytes, component: str, label: str) -> list[dict[str, Any]]:
         return "".join(render(child) for child in node.children)
 
     text = render(scope)
+    for heading, nodes, _ in appended_sections:
+        entries = [render(node).strip() for node in nodes]
+        entries = [entry for entry in entries if entry]
+        if not entries:
+            raise ValueError(f"{label}: source-bound HTML section {heading!r} has no visible text")
+        text += f"\n\n{heading}\n" + "\n".join(entries)
     text = re.sub(r"[ \t]+\n", "\n", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     preface = f"Inline visual elements present in selected HTML component: {inline_visuals}. Supply those images as separate labeled components if available.\n" if inline_visuals else ""

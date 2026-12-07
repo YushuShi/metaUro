@@ -454,7 +454,7 @@ def assess(reviewer, scope, start, sig, out, pmid, context_ids, labels, prompt, 
     return path.name
 
 
-def process(article, reuse_signature=None, additional_visual_pages=None):
+def process(article, reuse_signature=None, additional_visual_pages=None, source_packet_correction=None):
     from source_packet import parts
     import provider
     pmid = str(article["pmid"])
@@ -462,7 +462,7 @@ def process(article, reuse_signature=None, additional_visual_pages=None):
     manifest_path = directory/"manifest.json"
     out = RUN/"results"/pmid
     completed = out/"paired.json"
-    if completed.exists() and not additional_visual_pages:
+    if completed.exists() and not additional_visual_pages and not source_packet_correction:
         pair = load(completed)
         before = len(pair["source_files"])
         if manifest_path.exists():
@@ -570,13 +570,21 @@ def process(article, reuse_signature=None, additional_visual_pages=None):
             store(old,prior)
             pair["additional_visual_verification"]={"pages":list(additional_visual_pages),
                 "previous_pair":str(old.relative_to(RUN)),"reason":"Verified updated table-page images in both model packets"}
+    if source_packet_correction and completed.exists():
+        prior=load(completed)
+        if prior.get("results")!=members:
+            old=out/"source_packet_history"/("previous-"+signature(prior)[:12]+".json")
+            store(old,prior)
+            pair["source_packet_correction"]={"changes":list(source_packet_correction),
+                "previous_pair":str(old.relative_to(RUN)),
+                "previous_pair_signature":signature(prior)}
     store(completed,pair)
     cleaned(directory,pair)
     store(completed,pair)
     return "paired and cleaned"
 
 
-def review_exclusively(article, reuse_signature=None):
+def review_exclusively(article, reuse_signature=None, additional_visual_pages=None, source_packet_correction=None):
     locks = RUN/"locks"
     locks.mkdir(exist_ok=True)
     with (locks/(article["pmid"]+".lock")).open("a") as lock:
@@ -584,7 +592,7 @@ def review_exclusively(article, reuse_signature=None):
             fcntl.flock(lock,fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return "review in progress"
-        return process(article, reuse_signature)
+        return process(article, reuse_signature, additional_visual_pages, source_packet_correction)
 
 
 def main():
@@ -593,6 +601,8 @@ def main():
     options.add_argument("--workers", type=int, default=2)
     options.add_argument("--reuse-paired-output", metavar="SIGNATURE", help="offline restore two finished pilot responses")
     options.add_argument("--verified-main-hash", help="expected full SHA256 of the main source reviewed in the pilot")
+    options.add_argument("--source-packet-correction", action="append",
+                         help="re-run completed pair after an identified source packet omission; preserves the earlier pair")
     args = options.parse_args()
     if args.reuse_paired_output:
         if not args.pmid or len(args.pmid) != 1 or not args.verified_main_hash:
@@ -604,7 +614,7 @@ def main():
     wanted = set(args.pmid or [])
     subset = [r for r in cohort if not wanted or r["pmid"] in wanted]
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.workers) as pool:
-        future = {pool.submit(review_exclusively,r,args.reuse_paired_output): r["pmid"] for r in subset}
+        future = {pool.submit(review_exclusively,r,args.reuse_paired_output,None,args.source_packet_correction): r["pmid"] for r in subset}
         for f in concurrent.futures.as_completed(future):
             pmid = future[f]
             try:

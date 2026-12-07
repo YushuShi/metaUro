@@ -42,6 +42,16 @@ PDF_PAGE_ROTATIONS_CLOCKWISE = {
     "f0694e9f516e322fec0ec5b8eeeb4712a12b9fe214d90226e4fba622a060a1b9": {6: 90, 8: 90, 9: 90},
     # OUP Table 2 on physical page 5 (print p. 330) is printed sideways.
     "3c74ed65ce608090a78250511ac9398d511639f6bc41bd6d1287f0c74192bd5b": {5: 90},
+    # Tables 3 and 4 on physical pages 6–7 (print pp. 1887–1888) are sideways.
+    "450784920ac81d5d27d2ae09ad6a9f4ea9a45c8c07204c67523cd8a9eec480ac": {6: 90, 7: 90},
+    # Several EPIC renal-cancer tables are printed sideways in the 2015 Wiley
+    # PDF. Keep the original page image/text, and append upright table views.
+    "13fbfb31d093ddbdb64f218909f495abb78d38859bf9e1e2623bde2b3b55fe92": {4: 90, 6: 90, 7: 90, 11: 90, 12: 90},
+    # In the Japanese Aichi bladder-cancer paper, Tables 2–4 are printed sideways.
+    # Rotate only those exact-source page visuals clockwise; retain their layout text.
+    "3aaccf70744112d6e6d83d2aa17fdb1ab7fce8d52f5c8e4000cf42972f623365": {6: 90, 7: 90, 8: 90},
+    # Table 3 in the JANUS sarcosine paper is sideways on physical page 7.
+    "81fde1479d411871542510d06a07333b4e8a216a7da220ad5a8c4c971dfb15de": {7: 90},
 }
 # Normalized crop boxes for rotated tables embedded within narrative pages.
 # Rotation direction comes from PDF_PAGE_ROTATIONS_CLOCKWISE above; the crop is
@@ -58,12 +68,22 @@ PDF_ADDITIONAL_VISUAL_CROPS = {
     "3c74ed65ce608090a78250511ac9398d511639f6bc41bd6d1287f0c74192bd5b": {
         5: {"box": (0.11, 0.04, 0.47, 0.98), "label": "upright crop of Table 2 (print page 330)"},
     },
+    "13fbfb31d093ddbdb64f218909f495abb78d38859bf9e1e2623bde2b3b55fe92": {
+        4: {"box": (0.00, 0.00, 1.00, 1.00), "label": "upright full-page view containing Table 1 (print page 1956)"},
+        6: {"box": (0.10, 0.04, 0.90, 0.96), "label": "upright crop of Table 2 (print page 1958)"},
+        7: {"box": (0.00, 0.05, 0.49, 0.96), "label": "upright continuation crop of Table 2 (print page 1959)"},
+        11: {"box": (0.05, 0.04, 0.95, 0.96), "label": "upright crop of Table 4 (print page 1963)"},
+        12: {"box": (0.05, 0.04, 0.95, 0.96), "label": "upright continuation crop of Table 4 (print page 1964)"},
+    },
 }
 # Source-hash-bound pages whose continuation layout is a table/figure even
 # when the caption is absent on that page. Values are one-based PDF pages.
 PDF_REQUIRED_VISUAL_PAGES = {
     "4e3aeac8695eeed9c07b7ad7fe24f7f7d31707882b496ee60ff2b9397d76b18f": {2, 3, 4},
     "08ac045883ed467929d57d488e9e652bac27630fe7d0069a385406ca710ed0cd": {4, 5, 6, 7, 8},
+    "13fbfb31d093ddbdb64f218909f495abb78d38859bf9e1e2623bde2b3b55fe92": {4, 6, 7, 9, 10, 11, 12},
+    "3aaccf70744112d6e6d83d2aa17fdb1ab7fce8d52f5c8e4000cf42972f623365": {6, 7, 8},
+    "81fde1479d411871542510d06a07333b4e8a216a7da220ad5a8c4c971dfb15de": {7},
 }
 
 
@@ -315,11 +335,16 @@ def _html_text(data: bytes, component: str, label: str) -> list[dict[str, Any]]:
     except ImportError as exc:
         raise RuntimeError(f"{label}: BeautifulSoup is required for safe HTML article extraction") from exc
     soup = BeautifulSoup(data, "html.parser")
-    scope = soup.select_one(".pg_article #articleContent,.article.fulltext-view") or soup.find("article") or soup.find("main") or soup.body or soup
-    for node in list(scope.select("script,style,noscript,nav,footer,form,iframe,button,input,select,textarea,meta,link")):
+    # Prefer the publisher's scientific-body container before falling back to
+    # a generic article/main element. Several layouts place site chrome, ads,
+    # cookie prompts, and script-visible text inside the outer <article>.
+    scope = (soup.select_one(
+        ".pg_article #articleContent,.article.fulltext-view,.c-article-body,.article-body,.article__body,.body.u-font-serif,#articleContent"
+    ) or soup.find("article") or soup.find("main") or soup.body or soup)
+    for node in list(scope.select("script,style,noscript,template,nav,footer,form,iframe,button,input,select,textarea,meta,link")):
         node.decompose()
     # Avoid bibliography, citation widgets, publisher menus, and author/citation metadata.
-    for node in list(scope.select(".references, #references, .ref-list, .reference-list, [role=navigation], .article-meta, .citation-meta, .publication-meta, .metrics, .share-tools, .social-links")):
+    for node in list(scope.select(".references, #references, .ref-list, .reference-list, [role=navigation], .article-meta, .citation-meta, .publication-meta, .metrics, .share-tools, .social-links, .widget-AdBlock, .widget-SolrResourceMetadata, .widget-UserCommentBody, .gdpr-cookie-body, .advertisement, .ad-slot")):
         node.decompose()
     inline_visuals = len(scope.select("img,svg,canvas,video,object,embed"))
 

@@ -91,7 +91,10 @@ def export(run, destination):
         review = read_json(run / "results" / pmid / "paired.json")
         if not review["downloaded_components_deleted"] or review["pmid"] != pmid:
             raise ValueError(f"Source cleanup or article identity was not verified for {pmid}")
-        manifest = read_json(run / "articles" / pmid / "manifest.json")
+        manifest_path = run / "articles" / pmid / "manifest.json"
+        if digest(manifest_path) != review["source_manifest_sha256"]:
+            raise ValueError(f"The article manifest changed after the paired review for PMID {pmid}")
+        manifest = read_json(manifest_path)
         main = [f["sha256"] for f in review["source_files"] if f["component"] == "article"]
         if main != [manifest["article"].get("sha256")]:
             raise ValueError(f"The current primary source disagrees with the paired review for {pmid}")
@@ -99,6 +102,12 @@ def export(run, destination):
         source_checks[pmid] = {"source_manifest_sha256": review["source_manifest_sha256"],
                                "components": [{key: s[key] for key in ("component", "sha256")}
                                               for s in review["source_files"] if s["component"] not in extras]}
+        discrepancy = (manifest.get("identity") or {}).get("doi_discrepancy")
+        if discrepancy:
+            source_checks[pmid]["doi_discrepancy"] = {
+                key: discrepancy[key] for key in ("baseline_doi", "verified_publisher_doi", "resolution")
+                if key in discrepancy
+            }
     save_json(destination / "reviewed_source_checksums.json", source_checks)
     shutil.copyfile(run / "run_summary.json", destination / "run_summary.json")
     if read_json(destination / "run_summary.json") != summary:

@@ -41,6 +41,21 @@ def assemble(run, output, included_pmids=None):
                     raise ValueError(f"Source receipt identity mismatch for PMID {pmid}")
                 if not paired["downloaded_components_deleted"]:
                     continue
+                manifest = read(run / "articles" / pmid / "manifest.json")
+                identity = manifest.get("identity") or {}
+                discrepancy = identity.get("doi_discrepancy") or {}
+                container_doi = identity.get("source_container_doi")
+                citation_path = run / "articles" / pmid / "source_citation.json"
+                if citation_path.is_file():
+                    source_citation = read(citation_path)
+                    if source_citation.get("source_sha256") != manifest["article"].get("sha256"):
+                        raise ValueError(f"Citation correction does not match the reviewed source for PMID {pmid}")
+                    container_doi = source_citation.get("source_container_doi", container_doi)
+                doi = discrepancy.get("verified_publisher_doi") or article.get("doi")
+                if not doi and not container_doi:
+                    doi = manifest.get("doi")
+                if doi:
+                    doi = doi.removeprefix("https://doi.org/")
                 decisions = {"luna": {}, "haiku": {}}
                 models = {"luna": "gpt-6-luna", "haiku": "claude-haiku-5-5"}
                 for filename in paired["results"]:
@@ -60,9 +75,13 @@ def assemble(run, output, included_pmids=None):
                     raise ValueError(f"Missing or unexpected context for PMID {pmid}")
                 for context in article["contexts"]:
                     cid = context["context_id"]
-                    out = {"pmid": pmid, "doi": article.get("doi"), "title": article["title"],
+                    out = {"pmid": pmid, "doi": doi, "title": article["title"],
                            **{k: context.get(k) for k in ("scope", "context_id", "exposure", "cancer", "outcome")},
                            "source_manifest_sha256": paired["source_manifest_sha256"], "models": models}
+                    if discrepancy:
+                        out["r2_doi"] = article.get("doi")
+                    if container_doi:
+                        out["source_container_doi"] = container_doi
                     for lane, prior in (("luna", "Sol"), ("haiku", "Claude")):
                         baseline = context["r2_baseline_by_track"].get(prior) or {}
                         out[lane] = {"r2_jbi_grade": (baseline.get("jbi") or {}).get("grade"),

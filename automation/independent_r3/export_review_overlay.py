@@ -148,6 +148,7 @@ def export(run, destination):
                 "coverage_status": "complete" if len(paired) == summary["cohort_articles"] else "partial",
                 "selected_articles": summary["cohort_articles"], "selected_contexts": summary["cohort_contexts"],
                 "paired_articles": len(paired), "paired_contexts": len(contexts),
+                "quantitative_completion": summary["quantitative_completion"],
                 "models": {"luna": "gpt-6-luna", "haiku": "claude-haiku-5-5"}, "requested_effort": "xhigh",
                 "type": "independent full-text reviews", "selection": source_selection["selection"],
                 "files": [{"path": name, "sha256": digest(destination / name)} for name in files]}

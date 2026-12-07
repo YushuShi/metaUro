@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 import tempfile
 
+from quantitative_completion import complete_assessment
+
 
 def read(path):
     return json.loads(path.read_bytes())
@@ -69,7 +71,7 @@ def assemble(run, output, included_pmids=None):
                         cid = row["context_id"]
                         if cid in decisions[lane]:
                             raise ValueError(f"Duplicate {lane} review for {cid}")
-                        decisions[lane][cid] = assessment(row)
+                        decisions[lane][cid] = assessment(complete_assessment(pmid, row))
                 expected = {c["context_id"] for c in article["contexts"]}
                 if any(set(by_id) != expected for by_id in decisions.values()):
                     raise ValueError(f"Missing or unexpected context for PMID {pmid}")

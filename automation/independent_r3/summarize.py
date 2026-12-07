@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import re
 
+from quantitative_completion import complete_assessment
 from r3_protocol import FIELDS
 
 COMPARISON_FIELDS = (*FIELDS, "cases", "ci_level", "p_value")
@@ -167,8 +168,8 @@ def compare_articles(rows):
                 fair[lane]["at_least_one_fair_grade_improved"] += any(new != "Fair" for new in fair_reviews)
     return {"articles_with_at_least_one_jointly_included_context": jointly_included,
             "articles_with_at_least_one_interreviewer_jbi_disagreement": jbi_disagreements,
-            "articles_with_different_reported_numbers_or_measures": differing_values,
-            "articles_with_fields_reported_by_only_one_reviewer": one_sided_values,
+            "articles_with_different_numbers_or_measures": differing_values,
+            "articles_with_fields_available_for_only_one_reviewer": one_sided_values,
             "jbi_change_from_r2": changes, "fair_jbi_change_from_r2": fair}
 
 
@@ -187,6 +188,7 @@ def write_comparison_summary(summary):
              f'{summary["paired_supplements"]["articles_with_supplement_files"]} paired articles supplied '
              f'{summary["paired_supplements"]["distinct_files_within_articles"]} supplemental files. '
              'Each file was included in both reviewers’ inputs.',
+             "Calculated fields use two-sided normal Wald approximations. The comparison table labels derived values.",
              "",
              "Primary estimates where both reviewers included the exposure–cancer combination",
              "Field                         Equal  Different  Luna only  Haiku only  Both missing"]
@@ -195,10 +197,10 @@ def write_comparison_summary(summary):
     article_stats = summary["article_comparison"]
     lines.extend(["", "Differences counted once per article for each field",
                   f'{article_stats["articles_with_at_least_one_jointly_included_context"]} articles have at least one exposure–cancer combination included by both reviewers.',
-                  "Field                        Different values   Only one reported"])
+                  "Field                        Different values   One lane only"])
     for field in counts:
-        changed = article_stats["articles_with_different_reported_numbers_or_measures"].get(field, 0)
-        one_sided = article_stats["articles_with_fields_reported_by_only_one_reviewer"].get(field, 0)
+        changed = article_stats["articles_with_different_numbers_or_measures"].get(field, 0)
+        one_sided = article_stats["articles_with_fields_available_for_only_one_reviewer"].get(field, 0)
         lines.append(f'{pretty[field]:<31}{changed:>14}{one_sided:>20}')
     lines.extend(["An article can appear in both columns if its comparisons differ across exposures.",
                   "","Previously missing or invalid R2 fields recovered in the primary R3 estimate",
@@ -261,6 +263,15 @@ def write_comparison_summary(summary):
         lines.append(f'  {model}   USD {charge:.6f} across {roll["calls"]} submitted calls, '
                      f'{roll["pending_calls"]} pending and {roll["finished_without_reported_total"]} finished without a total charge in the receipt.')
     lines.append("Gateway totals include setup and incomplete requests. The session does not expose separate Codex subagent billing.")
+    counts = summary["quantitative_completion"]
+    no_point_estimate = counts["p_exclusion_reasons"].get("no_effect_estimate", 0)
+    lines.extend(["", "Uncertainty checks across both reviewers and all estimates",
+                  f'  CIs calculated from the effect and its p-value   {counts["ci_from_p"]}',
+                  f'  P-values calculated from the effect and its CI   {counts["p_from_ci"]}',
+                  f'  Original p-values excluded from the effect-specific field   {counts["excluded_reported_p"]}',
+                  f'    P-values associated with different tests or effect measures   {counts["excluded_reported_p"] - no_point_estimate}',
+                  f'    P-values with no extracted point estimate   {no_point_estimate}',
+                  "  Analytic sample size requires separate source information."])
     dest=RUN/"comparison_summary.txt"
     tmp=dest.with_suffix(".tmp")
     tmp.write_text("\n".join(lines)+"\n")
@@ -301,6 +312,10 @@ def main():
     jbi = Counter()
     jbi_changes = {"luna_vs_sol":Counter(), "haiku_vs_claude":Counter()}
     quantitative_recovery={"luna":defaultdict(Counter),"haiku":defaultdict(Counter)}
+    completion = Counter(ci_from_p=0, p_from_ci=0, excluded_reported_p=0)
+    estimates_checked = 0
+    completed_primary = Counter()
+    p_exclusions = Counter()
     articles_with_supplements = supplemental_files = 0
     for article in cohort:
         pmid = article["pmid"]
@@ -366,7 +381,16 @@ def main():
         for name in bundle["results"]:
             doc = load(out/name)
             for r in doc["assessment"]["results"]:
-                by_model[doc["reviewer"]][r["context_id"]] = r
+                assessed = complete_assessment(pmid, r)
+                by_model[doc["reviewer"]][r["context_id"]] = assessed
+                for estimate in assessed["estimates"]:
+                    estimates_checked += 1
+                    changes = estimate.get("quantitative_completion", {})
+                    completion.update(changes.keys())
+                    if "excluded_reported_p" in changes:
+                        p_exclusions[changes["excluded_reported_p"]["reason"]] += 1
+                    if estimate.get("primary"):
+                        completed_primary.update(changes.keys())
         for context in article["contexts"]:
             cid = context["context_id"]
             a,b = (by_model[m][cid] for m in ("luna","haiku"))
@@ -375,6 +399,12 @@ def main():
                    "luna_decision":a["decision"],"haiku_decision":b["decision"],"luna_reason":a["reason"],"haiku_reason":b["reason"]}
             decisions[(a["decision"], b["decision"])] += 1
             for label, prev, response, est in (("luna","Sol",a,a_est),("haiku","Claude",b,b_est)):
+                changes = est.get("quantitative_completion", {})
+                row[label+"_ci_from_p"] = "ci_from_p" in changes
+                row[label+"_p_from_ci"] = "p_from_ci" in changes
+                excluded = changes.get("excluded_reported_p", {})
+                row[label+"_excluded_reported_p"] = excluded.get("value")
+                row[label+"_excluded_p_reason"] = excluded.get("reason")
                 prior = context["r2_baseline_by_track"].get(prev) or {}
                 baseline = prior.get("jbi") or {}
                 flagged=set(prior.get("missing_key_fields") or [])|set(prior.get("invalid_key_fields") or [])
@@ -417,6 +447,7 @@ def main():
     fields = ["pmid","context_id","exposure","cancer","luna_decision","haiku_decision","luna_reason","haiku_reason"]
     for lane in ("luna","haiku"):
         fields.extend(lane+"_"+k for k in ("r2_jbi","r3_jbi","r2_flagged_fields","r3_recovered_fields","contrast","population","exposure_measurement","adjustment","strata_count"))
+        fields.extend(lane+"_"+k for k in ("ci_from_p","p_from_ci","excluded_reported_p","excluded_p_reason"))
     fields.extend(("primary_estimate_alignment","differently_worded_descriptors","primary_secondary_numeric_match"))
     for k in COMPARISON_FIELDS:
         fields.extend(("luna_"+k,"haiku_"+k,k+"_comparison","luna_"+k+"_source","haiku_"+k+"_source"))
@@ -443,6 +474,9 @@ def main():
                "r3_jbi_agreement":jbi_agreement,
                "article_comparison":compare_articles(pairs),
                "quantitative_recovery_from_r2":quantitative_recovery,
+               "quantitative_completion": {**completion, "estimates_checked": estimates_checked,
+                                           "primary_estimates": dict(completed_primary), "sample_sizes_derived": 0,
+                                           "p_exclusion_reasons": dict(p_exclusions)},
                "jbi_change_from_r2":{m:{str(k):v for k,v in c.items()} for m,c in jbi_changes.items()},
                "publisher_browser_pmids":len(visits),"cost_by_model":totals,"gateway_reported_usd":str(sum((Decimal(x["reported_cost_usd"]) for x in totals.values()), Decimal(0))),
                "gateway_cost_unreported_attempts":sum(x["unreported_cost_calls"] for x in totals.values()),
@@ -451,9 +485,7 @@ def main():
     write_comparison_summary(summary)
     from assemble_extractions import assemble
     combined=RUN/"paired_extractions.jsonl"
-    updated=max((p.stat().st_mtime_ns for p in (RUN/"results").glob("*/paired.json")),default=0)
-    if not combined.exists() or combined.stat().st_mtime_ns<updated:
-        assemble(RUN,combined)
+    assemble(RUN,combined)
     print(json.dumps({k:summary[k] for k in ("cohort_articles","paired_articles","paired_contexts","articles_cleaned",
                                              "retrieval_status","gateway_reported_usd","gateway_cost_unreported_attempts")},indent=2))
 

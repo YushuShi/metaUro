@@ -54,6 +54,8 @@ PDF_PAGE_ROTATIONS_CLOCKWISE = {
     "81fde1479d411871542510d06a07333b4e8a216a7da220ad5a8c4c971dfb15de": {7: 90},
     # Table 2 in the EPIC macronutrient paper is sideways on physical page 5.
     "d882c87b62778aeed7e250c03bbfb7518ec12538d74243270c9895ba68df825e": {5: 90},
+    # Table 2 (baseline characteristics) is a landscape table on physical page 4.
+    "5dccb7cc396df4f16aabbb22e6cf190222e9373e17ec53fde87c2a3ce922d5b8": {4: 90},
 }
 # Normalized crop boxes for rotated tables embedded within narrative pages.
 # Rotation direction comes from PDF_PAGE_ROTATIONS_CLOCKWISE above; the crop is

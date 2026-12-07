@@ -333,11 +333,21 @@ def correct_ratio_scales(reviewer,prompt,content,record,key,out):
 
 def assess(reviewer, scope, start, sig, out, pmid, context_ids, labels, prompt, content, source_parts):
     import provider
+    component_aliases = {}
+    for part in content:
+        if part.get("type") != "input_text":
+            continue
+        text = part.get("text", "")
+        if text.startswith("Component: ") and "\n" not in text:
+            header = text.removeprefix("Component: ")
+            label, separator, filename = header.partition(" (file ")
+            if label in labels and separator and filename.endswith(")"):
+                component_aliases[header] = label
     name = f"{reviewer}-{scope}-{start:03d}-{sig[:12]}"
     path = out/(name+".json")
     if path.exists():
         saved = load(path)
-        normalize(saved["assessment"], pmid, context_ids, labels, scope)
+        normalize(saved["assessment"], pmid, context_ids, labels, scope, component_aliases)
         return path.name
     key = pmid+"-"+name
     long_receipt=RUN/"receipts"/(key+"-long.json")
@@ -356,7 +366,7 @@ def assess(reviewer, scope, start, sig, out, pmid, context_ids, labels, prompt, 
             child_name=assess(reviewer,scope,start+idx,child_sig,out,pmid,[cid],labels,prompt,child_content,source_parts)
             objects.append(load(out/child_name))
         assessment={"pmid":pmid,"components_reviewed":labels,"results":[r for item in objects for r in item["assessment"]["results"]]}
-        result=normalize(assessment,pmid,context_ids,labels,scope)
+        result=normalize(assessment,pmid,context_ids,labels,scope,component_aliases)
         store(path,{"pmid":pmid,"reviewer":reviewer,"model":provider.CATALOG[reviewer],
                     "source_and_prompt_signature":sig,"scope":scope,"individual_context_receipts":[item["receipt"] for item in objects],
                     "assessment":result,"evidence_checks":evidence_checks(result,source_parts)})
@@ -410,7 +420,7 @@ def assess(reviewer, scope, start, sig, out, pmid, context_ids, labels, prompt, 
     scale_receipts=[]
     try:
         raw, local_fix = decode_response(saved)
-        result = normalize(raw, pmid, context_ids, labels, scope)
+        result = normalize(raw, pmid, context_ids, labels, scope, component_aliases)
     except (ValueError, TypeError, KeyError) as err:
         correction_path = out/(name+".correction.json")
         if not correction_path.is_file():
@@ -428,7 +438,7 @@ def assess(reviewer, scope, start, sig, out, pmid, context_ids, labels, prompt, 
         saved=load(correction_path)
         raw,local_fix=decode_response(saved)
         try:
-            result=normalize(raw,pmid,context_ids,labels,scope)
+            result=normalize(raw,pmid,context_ids,labels,scope,component_aliases)
         except ValueError as issue:
             if str(issue)=="Incomplete JBI checklist":
                 checklist_receipts=correct_jbi(reviewer,scope,prompt,content,raw,pmid+"-"+name,out)
@@ -436,7 +446,7 @@ def assess(reviewer, scope, start, sig, out, pmid, context_ids, labels, prompt, 
                 scale_receipts=correct_ratio_scales(reviewer,prompt,content,raw,pmid+"-"+name,out)
             else:
                 raise
-            result=normalize(raw,pmid,context_ids,labels,scope)
+            result=normalize(raw,pmid,context_ids,labels,scope,component_aliases)
     store(path, {"pmid":pmid,"reviewer":reviewer,"model":provider.CATALOG[reviewer],
                  "source_and_prompt_signature":sig,"scope":scope, "receipt":saved["receipt"], "assessment":result,
                  "local_json_delimiter_repair":local_fix,"checklist_correction_receipts":checklist_receipts,

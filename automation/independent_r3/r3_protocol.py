@@ -87,7 +87,7 @@ def design_questions(scope, design):
     return dict(zip((f"q{i}" for i in range(1,len(questions)+1)),questions))
 
 
-def normalize(record, pmid, context_ids, components, scope):
+def normalize(record, pmid, context_ids, components, scope, component_aliases=None):
     if not isinstance(record, dict) or str(record.get("pmid")) != pmid:
         raise ValueError("Wrong or missing PMID")
     label_by_text={}
@@ -98,6 +98,8 @@ def normalize(record, pmid, context_ids, components, scope):
     def supplied_label(value):
         if not isinstance(value,str) or value in components:
             return value
+        if component_aliases and value in component_aliases:
+            return component_aliases[value]
         matches=label_by_text.get(comparable_label(value),[])
         return matches[0] if len(matches)==1 else value
     record["components_reviewed"]=[supplied_label(v) for v in record.get("components_reviewed",[])]

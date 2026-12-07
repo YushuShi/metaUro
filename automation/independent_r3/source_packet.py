@@ -52,6 +52,8 @@ PDF_PAGE_ROTATIONS_CLOCKWISE = {
     "3aaccf70744112d6e6d83d2aa17fdb1ab7fce8d52f5c8e4000cf42972f623365": {6: 90, 7: 90, 8: 90},
     # Table 3 in the JANUS sarcosine paper is sideways on physical page 7.
     "81fde1479d411871542510d06a07333b4e8a216a7da220ad5a8c4c971dfb15de": {7: 90},
+    # Table 2 in the EPIC macronutrient paper is sideways on physical page 5.
+    "d882c87b62778aeed7e250c03bbfb7518ec12538d74243270c9895ba68df825e": {5: 90},
 }
 # Normalized crop boxes for rotated tables embedded within narrative pages.
 # Rotation direction comes from PDF_PAGE_ROTATIONS_CLOCKWISE above; the crop is
@@ -75,6 +77,9 @@ PDF_ADDITIONAL_VISUAL_CROPS = {
         11: {"box": (0.05, 0.04, 0.95, 0.96), "label": "upright crop of Table 4 (print page 1963)"},
         12: {"box": (0.05, 0.04, 0.95, 0.96), "label": "upright continuation crop of Table 4 (print page 1964)"},
     },
+    "d882c87b62778aeed7e250c03bbfb7518ec12538d74243270c9895ba68df825e": {
+        5: {"box": (0.09, 0.07, 0.47, 0.96), "label": "upright crop of Table 2 (print page 639)"},
+    },
 }
 # Source-hash-bound pages whose continuation layout is a table/figure even
 # when the caption is absent on that page. Values are one-based PDF pages.
@@ -84,6 +89,7 @@ PDF_REQUIRED_VISUAL_PAGES = {
     "13fbfb31d093ddbdb64f218909f495abb78d38859bf9e1e2623bde2b3b55fe92": {4, 6, 7, 9, 10, 11, 12},
     "3aaccf70744112d6e6d83d2aa17fdb1ab7fce8d52f5c8e4000cf42972f623365": {6, 7, 8},
     "81fde1479d411871542510d06a07333b4e8a216a7da220ad5a8c4c971dfb15de": {7},
+    "d882c87b62778aeed7e250c03bbfb7518ec12538d74243270c9895ba68df825e": {5, 6, 7, 8},
 }
 
 

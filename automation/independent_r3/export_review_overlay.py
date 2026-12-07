@@ -57,6 +57,11 @@ def export(run, destination):
 
     status_fields = ["pmid", "title", "r2_reason", "contexts", "current_stage", "source_format",
                      "supplement_status", "supplement_audit", "paired_review_status", "source_files_deleted"]
+    checks = run / "retrieval_checks.json"
+    if checks.is_file():
+        status_fields.extend(["publication_language", "full_text_format_check", "retrieval_url", "retrieval_url_type"])
+        if not set(status_fields).issubset(status_rows[0]):
+            raise ValueError("Refresh the article status before exporting retrieval checks")
     save_csv(destination / "article_status.csv", status_fields, status_rows)
     cohort = []
     source_cohort = read_json(run / "cohort.json")["records"]
@@ -136,6 +141,9 @@ def export(run, destination):
     save_json(destination / "baseline_r3_coverage.json", baseline)
     files = ["article_status.csv", "paired_extractions.jsonl", "field_comparison.csv", "reviewed_source_checksums.json",
              "run_summary.json", "comparison_summary.txt", "cost_ledger.csv", "baseline_r3_coverage.json", "cohort.json"]
+    if checks.is_file():
+        shutil.copyfile(checks, destination / checks.name)
+        files.append(checks.name)
     manifest = {"schema_version": 1, "baseline_release": source_selection["inputs"]["pinned_V2_commit"],
                 "coverage_status": "complete" if len(paired) == summary["cohort_articles"] else "partial",
                 "selected_articles": summary["cohort_articles"], "selected_contexts": summary["cohort_contexts"],

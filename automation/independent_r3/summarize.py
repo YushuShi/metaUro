@@ -10,7 +10,7 @@ import re
 from r3_protocol import FIELDS
 
 COMPARISON_FIELDS = (*FIELDS, "cases", "ci_level", "p_value")
-from review import RUN, load, store
+from review import RUN, load, retrieval_checks, retrieval_skip_reason, store
 
 
 def write_csv(name, fields, rows):
@@ -220,6 +220,11 @@ def write_comparison_summary(summary):
                   "","R2 reasons for the fixed 465 articles, counted once per article across included R2 assessments"])
     for key,n in summary["cohort_r2_reasons"].items():
         lines.append(f"  {key}   {n}")
+    if any(stage.startswith("Skipped:") for stage in summary["article_stages"]):
+        lines.extend(["", "Articles without a completed pair, by retrieval or screening status"])
+        for stage, count in summary["article_stages"].items():
+            if stage != "Both reviews complete":
+                lines.append(f"  {stage}   {count}")
     lines.extend(["","Counts in the comparison table use the values the reviewers selected. The CSV gives each reviewer's exposure contrast, "
                   "population, adjustment model and source location so readers can distinguish a different interpretation "
                   "from a transcription discrepancy.","","Comparison with secondary estimates"])
@@ -264,6 +269,7 @@ def write_comparison_summary(summary):
 
 def main():
     cohort = load(RUN/"cohort.json")["records"]
+    checks = retrieval_checks()
     visit_file = RUN/"publisher_browser_visits.json"
     browser = load(visit_file) if visit_file.exists() else {}
     visits = {str(v["pmid"]):v for v in browser.get("visits",[])}
@@ -337,6 +343,15 @@ def main():
             display_status="At least one reviewer response saved, pair pending"
         if status=="paired":
             display_status="Both reviews complete"
+        retrieval = checks.get(pmid, {})
+        skip_reason = retrieval_skip_reason(retrieval)
+        if skip_reason and status != "paired":
+            display_status = skip_reason
+            status_row["paired_review_status"] = "skipped"
+        status_row["publication_language"] = ", ".join(retrieval.get("publication_languages", []))
+        status_row["full_text_format_check"] = retrieval.get("full_text_format", "")
+        status_row["retrieval_url"] = retrieval.get("retrieval_url", "")
+        status_row["retrieval_url_type"] = retrieval.get("retrieval_url_type", "")
         status_row["current_stage"]=display_status
         status_rows.append(status_row)
         if not pair.exists():

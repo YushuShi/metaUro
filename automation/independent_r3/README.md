@@ -4,6 +4,8 @@ The December 2026 run covers 465 journal articles selected from the November 27 
 
 `cohort.json` identifies the 897 comparisons, their R2 decisions, quantitative-field flags and JBI grades. `paired_extractions.jsonl` contains both eligibility decisions, all reported primary and secondary estimates with source locations, and the design-specific JBI item responses for each completed comparison. `field_comparison.csv` compares primary values and identifies differences in the selected population or contrast. `article_status.csv` includes every selected PMID. Per-request reported charges and token counts are in `cost_ledger.csv`.
 
+`retrieval_checks.json` records the December 7 follow-up on the 44 articles that still needed a full text, supplement or table. It includes the original publication language from PubMed, the available evidence about the full-text format and the publisher or archive address opened for each English article. To reproduce the status or resume screening, place this file in the working run directory. `review.py` skips articles with a documented language or image-only exclusion. The status table distinguishes those skips from pending retrievals and completed paired reviews. An unverified format means the original full text still needs inspection.
+
 ## Processing
 
 The run used gpt-6-luna and claude-haiku-5-5. Both were requested at xhigh effort. The Cornell gateway echoed Luna’s effort. For Haiku it accepted the native Messages request with adaptive thinking and xhigh effort. Each model received the verified article and available scientific supplements and assessed the comparisons independently using the study design checklists in the pinned V2 release.

@@ -20,6 +20,20 @@ def load(path):
     return json.loads(path.read_bytes())
 
 
+def retrieval_checks():
+    path = RUN / "retrieval_checks.json"
+    return load(path)["records"] if path.is_file() else {}
+
+
+def retrieval_skip_reason(check):
+    languages = check.get("publication_languages", [])
+    if languages and "English" not in languages:
+        return "Skipped: article not in English (" + ", ".join(languages) + ")"
+    if check.get("full_text_format") == "scan_only":
+        return "Skipped: article available only as image scans"
+    return ""
+
+
 def store(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False, encoding="utf-8") as f:
@@ -455,8 +469,6 @@ def assess(reviewer, scope, start, sig, out, pmid, context_ids, labels, prompt, 
 
 
 def process(article, reuse_signature=None, additional_visual_pages=None, source_packet_correction=None):
-    from source_packet import parts
-    import provider
     pmid = str(article["pmid"])
     directory = RUN/"articles"/pmid
     manifest_path = directory/"manifest.json"
@@ -474,6 +486,9 @@ def process(article, reuse_signature=None, additional_visual_pages=None, source_
             cleaned(directory, pair)
             store(completed, pair)
         return "previously reviewed"
+    skip_reason = retrieval_skip_reason(retrieval_checks().get(pmid, {}))
+    if skip_reason:
+        return skip_reason
     if not manifest_path.exists():
         return "pending retrieval"
     manifest = load(manifest_path)
@@ -482,6 +497,8 @@ def process(article, reuse_signature=None, additional_visual_pages=None, source_
     files = packet(manifest, directory)
     if not files:
         return "pending complete source"
+    from source_packet import parts
+    import provider
     labels = [name for name, _, _ in files]
     bodies = []
     source_parts = {}

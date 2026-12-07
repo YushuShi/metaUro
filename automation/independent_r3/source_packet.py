@@ -31,6 +31,8 @@ MAX_NESTING = 6
 # Per-source visual corrections for rotated publisher pages. Key by exact source
 # bytes so unrelated PDFs and already-reviewed packets retain their images.
 PDF_PAGE_ROTATIONS_CLOCKWISE = {
+    # Breslow et al., printed p. 258: Table 2 sits sideways next to upright Table 3.
+    "0dfc46d4d714759ae88ad5d48dd186d0b1810a298ab8751be024c90e5d3e58e3": {5: 90},
     # Oishi et al. (PMID 3368406): physical pages 7–10 contain Tables IV–VII
     # rotated 90 degrees clockwise in the published PDF; normalize those page
     # visuals to upright for both review packets while retaining original text.
@@ -62,6 +64,9 @@ PDF_PAGE_ROTATIONS_CLOCKWISE = {
 # Rotation direction comes from PDF_PAGE_ROTATIONS_CLOCKWISE above; the crop is
 # emitted as a separate visual so the original layout and text remain intact.
 PDF_ADDITIONAL_VISUAL_CROPS = {
+    "0dfc46d4d714759ae88ad5d48dd186d0b1810a298ab8751be024c90e5d3e58e3": {
+        5: {"box": (0.065, 0.093, 0.458, 0.941), "label": "upright crop of Table 2 and footnotes (print page 258)"},
+    },
     "7b8dd288a2f919915a6a8846082e6f7c33d3870cc0957fbb59176452f2a6422a": {
         3: {"box": (0.037, 0.099, 0.455, 1.0), "label": "upright crop of Table 1 (print page 217)"},
     },

@@ -361,6 +361,8 @@ def prepare_overlays(root, audit, result):
                     "runtime_sha256": read(audit / "input.json")["runtime_sha256"],
                     "screening_receipt": str((audit / scope / "screening/autonomous_scope.json").relative_to(root)),
                     "screening_receipt_sha256": sha(audit / scope / "screening/autonomous_scope.json")}
+        if old.get("r3_adjudication"):
+            manifest["r3_adjudication"] = copy.deepcopy(old["r3_adjudication"])
         runs = copy.deepcopy(old.get('screening_runs', []))
         lineage = {'run_id': result['run_id'], 'files': {}}
         for name in ('first_screen.json', 'final_screening.json', 'monthly_application_filter.json'):

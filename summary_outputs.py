@@ -443,14 +443,15 @@ def ensure_current(repo_root, source, mode='yes', *, force=False, keep_latest_co
         fingerprint = input_fingerprint(repo, source, mode)
         if not force and _current(folder, fingerprint, source):
             return folder
-        command = [sys.executable, '-B', str(repo / 'sources' / source / 'scripts/build_summary_plots.py'),
+        source_root = assembled_source(repo, source)
+        command = [sys.executable, '-B', str(source_root / 'scripts/build_summary_plots.py'),
                    '--cache-root', str(cache_dir(repo, source, mode)), '--plot-root', str(folder)]
         if keep_latest_cohort:
             command = [sys.executable, '-B', str(repo / 'scripts/build_cohort_summaries.py'),
                        '--source', source, '--mode', mode]
         environment = dict(os.environ,METAURO_INCLUDE_PREPRINTS='no', METAURO_KEEP_LATEST_COHORT='yes' if keep_latest_cohort else 'no', MPLBACKEND='Agg' , PYTHONDONTWRITEBYTECODE='1',
                            METAURO_SUMMARY_LOCK_HELD=str(folder),
-                           METAURO_SUMMARY_SOURCE_ROOT=str(assembled_source(repo, source)))
+                           METAURO_SUMMARY_SOURCE_ROOT=str(source_root))
         subprocess.run(command, cwd=repo, env=environment, check=True)
         if not _current(folder, fingerprint, source):
             raise RuntimeError('Summary inputs changed during generation or outputs failed verification')

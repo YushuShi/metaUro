@@ -28,7 +28,7 @@ def build(source, mode, languages=None,keep_latest_cohort=True,include_preprints
     import pandas as pd
 
     spec = importlib.util.spec_from_file_location('metauro_cohort_summary_builder',
-        ROOT / 'sources' / source / 'scripts' / 'build_summary_plots.py')
+        source_root / 'scripts' / 'build_summary_plots.py')
     renderer = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = renderer
     spec.loader.exec_module(renderer)
@@ -51,7 +51,8 @@ def build(source, mode, languages=None,keep_latest_cohort=True,include_preprints
             return None
         cases = renderer.analysis_cases(selected, disease)
         row['number studies'] = len(selected)
-        row['total N'] = int(pd.to_numeric(selected['Sample Size'], errors='coerce').fillna(0).sum())
+        sample_sizes = pd.to_numeric(selected['Sample Size'], errors='coerce')
+        row['total N'] = int(sample_sizes.sum()) if sample_sizes.notna().all() else None
         row['total Cases'] = int(cases.sum()) if cases.notna().all() else None
         if include_preprints:row['Preprint sources']=sum(item.get('preprint_derived') is True for item in context.get('rows',[]))
         return row

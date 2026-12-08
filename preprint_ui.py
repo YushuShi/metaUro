@@ -199,12 +199,28 @@ def _matches(context, selector, aliases):
     return True
 
 
+def _active_recoveries(repo_root, manifest):
+    """Use the journal R3 decision when the exact preprint context was superseded."""
+    from automation.sync_sources import load_overlay
+
+    superseded = {}
+    for item in manifest["contexts"]:
+        if not _accepted(item):
+            continue
+        source = item.get("selector", {}).get("source_repo")
+        if source not in superseded:
+            current = (load_overlay(repo_root, source) or {}) if source in {"MetaVir", "metaPee"} else {}
+            superseded[source] = set(current.get("r3_adjudication", {}).get("superseded_preprint_context_ids", []))
+        if item.get("review_context_id") not in superseded[source]:
+            yield item
+
+
 def preprint_status(repo_root):
     manifest = _read_manifest(repo_root)
     if manifest is None:
         return {'available': False, 'status': 'unavailable', 'contexts': 0, 'records': 0,
                 'manifest_sha256': 'unavailable'}
-    accepted = [item for item in manifest['contexts'] if _accepted(item)]
+    accepted = list(_active_recoveries(repo_root, manifest))
     for context in accepted:
         _validate_article_gate(context, repo_root)
         bindings = context.get('baseline_files') or manifest.get('baseline_files') or {}
@@ -227,9 +243,7 @@ def applicable_preprint_contexts(repo_root, selector=None, source_root=None):
     selector = selector or {}
     aliases = manifest.get('selector_aliases') or {}
     result = []
-    for item in manifest['contexts']:
-        if not _accepted(item):
-            continue
+    for item in _active_recoveries(repo_root, manifest):
         target = item.get('selector') or {}
         if all((aliases.get(field) or {}).get(str(target.get(field)), target.get(field)) ==
                (aliases.get(field) or {}).get(str(value), value)
@@ -304,7 +318,7 @@ def compose_preprint_view(rows, repo_root, enabled=False, selector=None,
         return rows, audit
     audit.update(available=True, status='complete', manifest_sha256=preprint_manifest_stamp(repo_root))
     selector = dict(selector or {})
-    matches = [item for item in manifest['contexts'] if _accepted(item) and
+    matches = [item for item in _active_recoveries(repo_root, manifest) if
                _matches(item, selector, manifest.get('selector_aliases') or {})]
     input_ids = {record_identity(row) for row in rows}
     selected = set(selected_record_ids) if selected_record_ids is not None else input_ids

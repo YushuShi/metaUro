@@ -306,6 +306,8 @@ def sync_sources(repo_root, repos_root, require_through=None):
                     'human_review_pending': state.get('human_review_pending', 0),
                     'files': files, 'review_files': review_files,
                     'prisma_scope': 'Historical flow counts remain unchanged; monthly updates are reported separately.'}
+        if (previous or {}).get("r3_adjudication"):
+            manifest["r3_adjudication"] = deepcopy(previous["r3_adjudication"])
         # Version the manifest too: switching the shared pointer is the sole
         # publication step and cannot expose one half of a two-source refresh.
         manifest_name = f'{source}/versions/{version_id}/manifest.json'
@@ -330,6 +332,8 @@ def assembled_source(repo_root, source):
     code_inputs = sorted(set(base.glob('*.py')) | set((base / 'scripts').glob('*.py'))
                          | set((base / 'static').rglob('*.json'))
                          | set((base / 'data').glob('*.json')) | set(base.glob('*.csv')))
+    if manifest.get('r3_adjudication'):
+        code_inputs.append(Path(repo) / 'runtime_code/r3_pooling.py')
     code_digest = hashlib.sha256(''.join(sha(path) for path in code_inputs).encode()).hexdigest()
     completion = generation(repo, source) + '\n' + ASSEMBLY_SCHEMA + '\n' + code_digest + '\n'
     if (folder / '.complete').is_file() and (folder / '.complete').read_text() == completion:
@@ -366,6 +370,9 @@ def assembled_source(repo_root, source):
                 raise ValueError('Runtime overlay artifact checksum mismatch')
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source_file, target)
+        if manifest.get('r3_adjudication'):
+            from runtime_code.r3_pooling import install_assembled_policy
+            install_assembled_policy(temporary)
         (temporary / '.complete').write_text(completion)
         try:
             temporary.rename(folder)

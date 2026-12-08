@@ -14,6 +14,14 @@ The December 7 manual-download batch has its own workbook and manifest in `updat
 
 The effective fields in `paired_extractions.jsonl` include these calculations. The per-estimate `quantitative_completion` object stores the inputs, method and standard error. It also preserves the value and source of any p-value excluded from the effect-specific field, such as a trend test or a p-value without an extracted point estimate. `field_comparison.csv` flags derived primary values for each reviewer. The signed reviewer responses remain archived in the working run. These conventions follow [Cochrane Handbook §6.3](https://www.cochrane.org/authors/handbooks-and-manuals/handbook/current/chapter-06#section-6-3) and the methods described by [Altman and Bland for computing intervals](https://www.bmj.com/content/343/bmj.d2090) and [computing p-values](https://pubmed.ncbi.nlm.nih.gov/22803193/).
 
+## Journal R3 adjudication
+
+The two uploaded CSVs and the adjudicated extractions are in `updates/independent_r3/2026-12-07-adjudicated/`. CSV rows are matched by PMID, exposure and disease. Their row numbers are retained in the result so each applied correction and unresolved human-review entry can be traced. Pending decisions use the ChatGPT lane, Luna. Corrections concerning a different contrast are kept with evidence for that contrast. Secondary estimates are retained as supporting evidence and the selected primary estimate supplies the default pool.
+
+`apply_adjudication.py` produces the combined decisions. `publish_adjudication.py revise SOURCE` builds the staged source artifacts from the original November source overlays. Run `publish_adjudication.py install SOURCE` to seal the source overlay, then `refresh_adjudicated_caches.py SOURCE` and `publish_adjudication.py install SOURCE` again to refresh and seal its analyses. The central summary generators use the assembled source and the same pooling rule. `verify_adjudication.py` checks source and artifact identities, the two CSV counts, and the relationship between the adjudicated estimates and the published cache rows.
+
+For an eligible journal R3 ratio, the standard error comes from its compatible Wald interval on the log scale. A missing participant count stays blank and the ratio can still contribute to an inverse-variance analysis. The existing quality and cohort rules continue to apply. When the confidence interval is exactly symmetric on the log scale, the geometric mean of its bounds gives the point estimate up to reporting precision.
+
 ## Processing
 
 The run used gpt-6-luna and claude-haiku-5-5. Both were requested at xhigh effort. The Cornell gateway echoed Luna’s effort. For Haiku it accepted the native Messages request with adaptive thinking and xhigh effort. Each model received the verified article and available scientific supplements and assessed the comparisons independently using the study design checklists in the pinned V2 release.

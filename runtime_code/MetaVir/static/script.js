@@ -1321,10 +1321,15 @@ document.addEventListener('DOMContentLoaded', async () => {
             const qualityScore = String(study['Quality Score'] || 'Fair');
             const qualityIsEligible = meetsSelectedJbiThreshold(study);
             const fairQualityOptIn = allowsFairQuality() && fairQualityOptInAvailable(study);
-            const sampleSizeValue = Number(String(study['Sample Size'] ?? '').replace(/,/g, ''));
+            const sampleSize = String(study['Sample Size'] ?? '').trim();
+            const sampleSizeValue = Number(sampleSize.replace(/,/g, ''));
             const hasRequiredSampleSize = Number.isInteger(sampleSizeValue) && sampleSizeValue > 0;
+            const sampleSizeUnknown = ['', '-', 'nan', '<na>'].includes(sampleSize.toLowerCase());
+            const standardError = Number(study.SE);
+            const hasWaldUncertainty = study.r3_wald_poolable === true && Number.isFinite(standardError) && standardError > 0;
+            const hasPoolingInformation = hasRequiredSampleSize || (sampleSizeUnknown && hasWaldUncertainty);
             const jbiEntries = itemizedJbiEntries(study);
-            const isChecked = (study.cohort_latest_excluded !== true && (study.subexposure_pooling_selected !== false || fairQualityOptIn) && qualityIsEligible && hasRequiredSampleSize && eligibleEffectMeasurement && passesMinimum) ? 'checked' : '';
+            const isChecked = (study.cohort_latest_excluded !== true && (study.subexposure_pooling_selected !== false || fairQualityOptIn) && qualityIsEligible && hasPoolingInformation && eligibleEffectMeasurement && passesMinimum) ? 'checked' : '';
 
             // Build Exclusion Reason Title
             let unselectedReason = "";

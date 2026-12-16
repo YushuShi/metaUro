@@ -68,7 +68,10 @@ def _one_reviewed_row(payload, pmid, exposure, *, estimate, interval, sample_siz
     rows = _direct_rows(payload, pmid, exposure)
     assert len(rows) == 1, f'{pmid}: expected one retained direct estimate, found {len(rows)}'
     row = rows[0]
-    assert float(row['Sample Size']) == sample_size
+    if sample_size is None:
+        assert row['Sample Size'] is None
+    else:
+        assert float(row['Sample Size']) == sample_size
     assert float(row['Effect Size']) == pytest.approx(estimate, rel=1e-7)
     if interval is None:
         assert row['Lower CI'] is None and row['Upper CI'] is None
@@ -91,10 +94,13 @@ def _check_mediterranean(payload, mode):
 
 def _check_alcohol(payload, mode):
     # metaPee-0002 selects ChatGPT; metaPee-0003 deletes its duplicate pair.
-    # The later approved trend-p revision retains this effect and sample size,
-    # but retracts its unsupported Wald interval from both served modes.
-    _one_reviewed_row(payload, '11159145', 'Alcohol', estimate=1.63,
-                      interval=None, sample_size=120852)
+    # The December journal review replaces the unsupported interval with the
+    # reported male comparison in Table 1. Cohort enrollment is not its analytic N.
+    row = _one_reviewed_row(payload, '11159145', 'Alcohol', estimate=1.63,
+                            interval=(1.08, 2.47), sample_size=None)
+    assert row['Settings Pooling Selected'] is True
+    assert not row.get('p_value_ci_retraction')
+    assert row.get('P Value') != .13
 
 
 def _check_beta_carotene(payload, mode):

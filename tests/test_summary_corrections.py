@@ -16,10 +16,10 @@ from summary_corrections import (
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _reviewed_processed_headline():
+def _reviewed_processed_packet():
     from automation.sync_sources import assembled_source
     path = assembled_source(ROOT, 'metaPee')/'combined/provisional_ui/subexposure_views/no/Cached_results/processed_meat_intake/bladder_cancer_incidence_true_all.json'
-    return json.loads(path.read_text())['headline']
+    return json.loads(path.read_text())
 
 
 def _row(rows, exposure):
@@ -30,10 +30,13 @@ def test_parent_scope_diagnostics_come_from_complete_saved_headline():
     _book, rows, disease, corrected, _source = corrected_rows(
         ROOT / 'sources/metaPee', 'no', 'bladder_cancer')
     assert disease == 'Bladder cancer'
-    assert corrected == 55 + 1  # Declared reviewed UPF addition.
+    assert corrected == len(rows) >= 63  # All combined rows have parent-scope diagnostics.
     processed = _row(rows, 'processed_meat_intake')
-    assert processed['number estimates'] == 7 + 1  # Additional reviewed source contrast.
-    saved = _reviewed_processed_headline()
+    packet = _reviewed_processed_packet()
+    selected = [str(r['PMID']) for r in packet['all_studies'] if r['Settings Pooling Selected']]
+    assert selected.count('23775870') == 1
+    assert processed['number estimates'] == len(selected) == packet['pooled_study_count']
+    saved = packet['headline']
     assert processed['I^2 (%)'] == pytest.approx(saved['i2'])
     assert processed['eggers p-value'] == pytest.approx(saved['eggers_p'])
     assert _row(rows, 'lycopene')['I^2 (%)'] == 0
@@ -57,7 +60,7 @@ def test_corrected_workbook_and_effect_plot_are_served():
     values = list(book.active.iter_rows(values_only=True))
     header = values[0]
     processed = dict(zip(header, next(row for row in values[1:] if row[0] == 'processed_meat_intake')))
-    saved = _reviewed_processed_headline()
+    saved = _reviewed_processed_packet()['headline']
     assert processed['I^2 (%)'] == pytest.approx(saved['i2'])
     assert processed['eggers p-value'] == pytest.approx(saved['eggers_p'])
 

@@ -1,4 +1,27 @@
 # Independent full-text R3 screening
+## December 15 follow-up
+
+The [review report](../../updates/independent_r3/2026-12-15/README.md) covers four new paired article reviews and three pooling corrections using existing estimates. The earlier December files retain their original dispositions. For current coverage and open material requests use [article_status.json](../../updates/independent_r3/2026-12-15/article_status.json).
+
+To reproduce the release, start in an isolated checkout of `6f6a80f5138ef932e5e5606ba954f4474ab59b5c` with this revision's `automation/independent_r3/` scripts and the December 15 review inputs (`independent_reviews.json`, `costs.json`, `cleanup.json` and the report in `updates/independent_r3/2026-12-15/`). The following steps use the saved paired results without submitting new requests. Each projection runs in a separate Python process. After installing both overlays, the two summary modes may run concurrently. Wait for both modes and the website checks to finish before finalization.
+
+```sh
+export PYTHONPATH="$PWD"
+export MPLBACKEND=Agg
+script=automation/independent_r3/publish_followup.py
+python "$script" resolve
+python "$script" projection metaPee
+python "$script" projection MetaVir
+python "$script" install
+python "$script" summaries yes
+python "$script" summaries no
+python automation/independent_r3/check_followup_website.py
+python "$script" finalize
+```
+
+For a new paid extraction, supply a private `METAURO_R3_RUN` outside the checkout. `review_followup.py` takes the verified Maastricht PDF path and PMID 11159145, or a retrieval directory with source manifests and the other three PMIDs. `check_followup_tables.py` takes the original publisher PDF for PMID 33283531. The `export` step takes the private run directory and writes the paired responses and billing records used by `resolve`. The article files must be reacquired after cleanup.
+
+## Original December batch
 
 The December 2026 run covers 465 journal articles selected from the November 27 V2 release. Each PMID may contribute several exposure–cancer comparisons. The release manifest records the number with completed independent reviews, the original selection criteria and the checksum of each output.
 

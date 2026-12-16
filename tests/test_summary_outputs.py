@@ -9,7 +9,9 @@ import summary_outputs as outputs
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_shared_summary_directory_and_legacy_output_redirection():
+@pytest.mark.parametrize('latest', ['yes', 'no'])
+def test_shared_summary_directory_and_legacy_output_redirection(monkeypatch, latest):
+    monkeypatch.setenv('METAURO_KEEP_LATEST_COHORT', latest)
     assert outputs.summary_dir(ROOT, 'metaPee', 'yes') == outputs.summary_dir(ROOT, 'MetaVir', 'yes')
     for source in outputs.SOURCES:
         source_root = ROOT / 'sources' / source
@@ -17,14 +19,15 @@ def test_shared_summary_directory_and_legacy_output_redirection():
             cache, folder, selected = outputs.resolve_build_paths(
                 source_root, source_root / 'Cached_results', source_root / 'Plot/subexposures' / mode)
             assert selected == mode
-            assert folder == ROOT / 'summary' / mode
+            expected = ROOT / 'summary' / mode
+            assert folder == (expected / 'cohort_latest' if latest == 'yes' else expected)
             assert cache == outputs.cache_dir(ROOT, source, mode)
             legacy = source_root / 'Plot/subexposures' / mode / 'locales/nl/forest_harmful_test.pdf'
             assert outputs.canonical_asset_path(source_root, legacy) == folder / 'locales/nl/forest_harmful_test.pdf'
 
 
 def test_stale_or_modified_summary_is_rebuilt_before_return(tmp_path, monkeypatch):
-    folder = outputs.summary_dir(tmp_path, 'metaPee', 'yes')
+    folder = outputs.summary_dir(tmp_path, 'metaPee', 'yes', keep_latest_cohort=False)
     folder.mkdir(parents=True)
     asset = folder / 'exposures_meta_analysis_test_combined.xlsx'
     fingerprint = ['first']
@@ -62,6 +65,7 @@ def test_stale_or_modified_summary_is_rebuilt_before_return(tmp_path, monkeypatc
 
 
 def test_failed_build_keeps_published_files_and_success_recovers_bad_manifest(tmp_path, monkeypatch):
+    monkeypatch.setenv('METAURO_KEEP_LATEST_COHORT', 'no')
     (tmp_path / 'source_worker.py').write_text('')
     (tmp_path / 'summary_outputs.py').write_text('')
     source = tmp_path / 'sources/metaPee'
@@ -98,6 +102,7 @@ def test_failed_build_keeps_published_files_and_success_recovers_bad_manifest(tm
 
 
 def test_base_rebuild_preserves_nested_latest_publication_and_other_source(tmp_path, monkeypatch):
+    monkeypatch.setenv('METAURO_KEEP_LATEST_COHORT', 'no')
     (tmp_path / 'source_worker.py').write_text('')
     (tmp_path / 'summary_outputs.py').write_text('')
     source = tmp_path / 'sources/metaPee'
@@ -211,14 +216,21 @@ def test_all_summary_artifacts_have_one_canonical_location():
     ('prostate', 'prostate_cancer'),
 ])
 @pytest.mark.parametrize('mode', outputs.MODES)
-def test_downloads_serve_the_canonical_file(public, scope, mode):
+@pytest.mark.parametrize('latest', ['yes', 'no'])
+def test_downloads_serve_the_canonical_file(public, scope, mode, latest):
     from app import app
     client = app.test_client()
-    response = client.get(f'/evidence/{public}/summary/workbooks/{scope}/combined?include_subexposures={mode}')
-    expected = ROOT / 'summary' / mode / f'exposures_meta_analysis_{scope}_combined.xlsx'
+    folder = ROOT / 'summary' / mode
+    query = f'include_subexposures={mode}'
+    if latest == 'yes':
+        folder = folder / 'cohort_latest'  # Website default
+    else:
+        query += '&latest_cohort=no'
+    response = client.get(f'/evidence/{public}/summary/workbooks/{scope}/combined?{query}')
+    expected = folder / f'exposures_meta_analysis_{scope}_combined.xlsx'
     assert response.status_code == 200
     assert response.data == expected.read_bytes()
-    response = client.get(f'/evidence/{public}/summary/plots/{scope}/effect-heterogeneity?include_subexposures={mode}&lang=nl')
-    expected = ROOT / 'summary' / mode / 'locales/nl' / f'plot_es_vs_heterogeneity_{scope}.pdf'
+    response = client.get(f'/evidence/{public}/summary/plots/{scope}/effect-heterogeneity?{query}&lang=nl')
+    expected = folder / 'locales/nl' / f'plot_es_vs_heterogeneity_{scope}.pdf'
     assert response.status_code == 200
     assert response.data == expected.read_bytes()

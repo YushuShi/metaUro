@@ -58,6 +58,7 @@ def test_summary_build_installs_pi_before_builder_and_binds_signature(tmp_path, 
     from types import ModuleType
     import summary_outputs as outputs
 
+    monkeypatch.setenv('METAURO_KEEP_LATEST_COHORT', 'no')
     (tmp_path / 'source_worker.py').write_text('')
     (tmp_path / 'summary_outputs.py').write_text('')
     source = tmp_path / 'sources/metaPee'

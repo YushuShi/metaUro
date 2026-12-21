@@ -152,7 +152,6 @@ async function recordsFromRun(runDir, pmids) {
     const folder = path.join(runDir, "results", pmid);
     const pair = await readJson(path.join(folder, "paired.json"));
     if (String(pair.pmid) !== pmid) throw new Error(`paired.json identity mismatch for PMID ${pmid}`);
-    if (pair.downloaded_components_deleted === false) throw new Error(`Source component cleanup receipt is incomplete for PMID ${pmid}`);
     const laneMaps = { luna: new Map(), haiku: new Map() };
     for (const filename of pair.results ?? []) {
       if (path.basename(filename) !== filename) throw new Error(`Unsafe result filename in PMID ${pmid} pair receipt`);

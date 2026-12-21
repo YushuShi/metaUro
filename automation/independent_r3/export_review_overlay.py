@@ -94,8 +94,8 @@ def export(run, destination):
     source_checks = {}
     for pmid in sorted(paired, key=int):
         review = read_json(run / "results" / pmid / "paired.json")
-        if not review["downloaded_components_deleted"] or review["pmid"] != pmid:
-            raise ValueError(f"Source cleanup or article identity was not verified for {pmid}")
+        if review["pmid"] != pmid:
+            raise ValueError(f"Article identity was not verified for {pmid}")
         manifest_path = run / "articles" / pmid / "manifest.json"
         if digest(manifest_path) != review["source_manifest_sha256"]:
             raise ValueError(f"The article manifest changed after the paired review for PMID {pmid}")

@@ -8,6 +8,7 @@ import math
 from pathlib import Path
 import re
 
+from review_policy import keep_question
 from quantitative_completion import NON_WALD, critical_value, evidence_text
 
 FIELDS = {"Effect measure": "effect_type", "Point estimate": "effect_size",
@@ -217,8 +218,11 @@ def reconcile(record, decisions, human):
                 applied[label] = line
                 if label == "Screening rationale":
                     rationale = lanes[verdict.lower()]["reason"]
+    pending = [number for number, label, _, _ in human
+               if keep_question(label, lanes["luna"], lanes["haiku"])]
     result.update(decision=eligibility, reason=rationale, decision_source=context_lane,
-                  human_review_rows=[d[0] for d in human], applied_csv_rows=applied,
+                  human_review_rows=pending,
+                  applied_csv_rows=applied,
                   issues=audit, estimates=[], jbi=None)
     if eligibility != "INCLUDE":
         result["exclusion_code"] = lanes[context_lane].get("exclusion_code")
@@ -355,7 +359,7 @@ def reconcile(record, decisions, human):
     return result
 
 
-def build(extractions, adjudications, human_queue, output):
+def build(extractions, adjudications, human_queue, output, status=None):
     records = [json.loads(line) for line in extractions.read_text().splitlines()]
     key = lambda r: (r["pmid"], r["exposure"], r["cancer"])
     keys = {key(r) for r in records}
@@ -367,6 +371,14 @@ def build(extractions, adjudications, human_queue, output):
     with output.open("w", encoding="utf-8") as stream:
         for record in results:
             stream.write(json.dumps(record, ensure_ascii=False, allow_nan=False, separators=(",", ":")) + "\n")
+    if status is not None:
+        with status.open("w", encoding="utf-8-sig", newline="") as stream:
+            fields = ["pmid", "context_id", "source_manifest_sha256", "human_review_pending"]
+            writer = csv.DictWriter(stream, fieldnames=fields, lineterminator="\n")
+            writer.writeheader()
+            for record in results:
+                writer.writerow({**{k: record[k] for k in fields[:-1]},
+                                 "human_review_pending": str(bool(record["human_review_rows"])).lower()})
     print(dict(Counter(r["decision"] for r in results)),
           "poolable", sum(r.get("poolable", False) for r in results),
           "poolable without N", sum(r.get("poolable", False) and r["estimates"][0].get("total_n") is None for r in results),
@@ -377,4 +389,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("extractions", "adjudications", "human_queue", "output"):
         parser.add_argument(arg, type=Path)
+    parser.add_argument("--status", type=Path, help="Export source-bound comparison status for cleanup")
     build(**vars(parser.parse_args()))

@@ -61,6 +61,22 @@ def configure_native_runtime():
     monthly_parallel.load_driver = load_registered_driver
 
 
+def configure_r3_review():
+    """Apply the shared JBI rule in the isolated worker, before requests and CSV hashes."""
+    from automation import monthly_adjudication, monthly_parallel, review_policy
+    detect = monthly_adjudication.detect_discrepancies
+
+    def filtered(run_dir):
+        disputes, hashes = detect(run_dir)
+        folder = run_dir / "monthly_parallel"
+        independent = (monthly_parallel.read(folder / "gemini_r3_results.json", None)
+                       or monthly_parallel.read(folder / "gemini_r3_progress.json", {"results": []}))
+        paired = monthly_parallel.index(independent)
+        return list(review_policy.monthly_disputes(disputes, paired)), hashes
+
+    monthly_adjudication.detect_discrepancies = filtered
+
+
 def export_review_queue(root, run, result):
     """Add downstream policy holds without changing the native application gate."""
     source = Path(result['review']['csv_path'])
@@ -120,6 +136,7 @@ def main(argv=None):
     from automation.autonomous_projection import refresh_ui
     configure_stage_order(pipeline)
     configure_native_runtime()
+    configure_r3_review()
     root = Path.cwd().resolve()
     config = pipeline.load_config(root, 'automation/monthly_config.json')
     config['repository'] = args.scope

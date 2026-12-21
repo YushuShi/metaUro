@@ -1,4 +1,4 @@
-"""Run paired, source-bound R3 assessments; preserve decisions before removing owned source files."""
+"""Run paired, source-bound R3 assessments and retain downloads until adjudication."""
 import argparse
 import base64
 import io
@@ -125,17 +125,6 @@ def add_owned_files(directory,pair,manifest):
             continue
         pair["source_files"].append({"component":"additional run-owned download","filename":name,"sha256":sha(candidate)})
         known.add(name)
-
-
-def cleaned(directory, receipt):
-    for file in receipt["source_files"]:
-        path = directory / file["filename"]
-        if not path.exists():
-            continue
-        if path.is_symlink() or not path.resolve().is_relative_to(directory.resolve()) or sha(path) != file["sha256"]:
-            raise ValueError("Downloaded component changed after review; preserving it")
-        path.unlink()
-    receipt["downloaded_components_deleted"] = True
 
 
 def decode_response(saved):
@@ -475,16 +464,6 @@ def process(article, reuse_signature=None, additional_visual_pages=None, source_
     out = RUN/"results"/pmid
     completed = out/"paired.json"
     if completed.exists() and not additional_visual_pages and not source_packet_correction:
-        pair = load(completed)
-        before = len(pair["source_files"])
-        if manifest_path.exists():
-            add_owned_files(directory,pair,load(manifest_path))
-        if (len(pair["source_files"]) != before or not pair.get("downloaded_components_deleted")
-                or any((directory/f["filename"]).is_file() for f in pair["source_files"])):
-            pair["downloaded_components_deleted"] = False
-            store(completed,pair)
-            cleaned(directory, pair)
-            store(completed, pair)
         return "previously reviewed"
     skip_reason = retrieval_skip_reason(retrieval_checks().get(pmid, {}))
     if skip_reason:
@@ -562,7 +541,7 @@ def process(article, reuse_signature=None, additional_visual_pages=None, source_
             "source_files":[{"component":label, "filename":str(p.relative_to(directory)), "sha256":h} for label,p,h in files],
             "source_manifest_sha256":sha(manifest_path), "downloaded_components_deleted":False}
     # Retrieval may keep an accompanying publisher page as well as the main PDF.
-    # Remove only run-created, hash-matching body copies explicitly recorded in the manifest.
+    # Record only run-created, hash-matching body copies explicitly listed in the manifest.
     names = {f["filename"] for f in pair["source_files"]}
     for page in manifest.get("source_pages", []):
         base = page.get("path") or page.get("retrieved_path")
@@ -596,9 +575,7 @@ def process(article, reuse_signature=None, additional_visual_pages=None, source_
                 "previous_pair":str(old.relative_to(RUN)),
                 "previous_pair_signature":signature(prior)}
     store(completed,pair)
-    cleaned(directory,pair)
-    store(completed,pair)
-    return "paired and cleaned"
+    return "paired"
 
 
 def review_exclusively(article, reuse_signature=None, additional_visual_pages=None, source_packet_correction=None):
@@ -636,13 +613,13 @@ def main():
             pmid = future[f]
             try:
                 status = f.result()
-                if status in ("paired and cleaned","previously reviewed"):
+                if status in ("paired","previously reviewed"):
                     issue = RUN/"review_issues"/(pmid+".json")
                     if issue.exists():
                         history = issue.parent/"resolved"
                         history.mkdir(exist_ok=True)
                         issue.replace(history/issue.name)
-                    if status == "paired and cleaned":
+                    if status == "paired":
                         print(pmid, status, flush=True)
             except Exception as e:
                 status = {"pmid":pmid,"exception":type(e).__name__,"message":str(e)[:450]}

@@ -47,12 +47,11 @@ def verify(article):
                 raise ValueError("Rendered-page receipt is missing")
             if pmid=="3368406" and dict(load(ledgers[0]).get("rendered_full_page_rotations_clockwise",{}).get("article",[])) != {p:90 for p in pages}:
                 raise ValueError("The corrected upright pages are missing from the signed input")
-        if retained.exists():
-            if sha(retained)!=entry["sha256"]:raise ValueError("QA copy changed during review")
-            retained.unlink()
+        if retained.exists() and sha(retained)!=entry["sha256"]:
+            raise ValueError("QA copy changed during review")
         store(audit,{"pmid":pmid,"source_sha256":entry["sha256"],"additional_table_pages":pages,
                      "earlier_results":prior,"verified_results":pair["results"],"source_files_cleaned":pair["downloaded_components_deleted"]})
-        print(pmid,"table-page check and source cleanup complete",flush=True)
+        print(pmid,"table-page check complete",flush=True)
 
 
 if __name__=="__main__":

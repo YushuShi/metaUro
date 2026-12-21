@@ -1,4 +1,21 @@
 # Independent full-text R3 screening
+
+## Current human review queue, December 21, 2026
+
+The [JBI list](../../updates/independent_r3/2026-12-21/jbi_for_human_review.csv) contains 63 comparisons from 34 articles. Each row shows both independent full-text grades, scores, checklist designs and disputed items. The [full queue](../../updates/independent_r3/2026-12-21/fields_for_human_review.csv) preserves individual requests, including all 7,770 questions about other fields. The [status table](../../updates/independent_r3/2026-12-21/review_status.csv) includes every adjudicated comparison, including closed ones.
+
+Keep JBI questions only when one full-text reviewer gave Fair and the other gave Moderate or Good for the same comparison. The two R3 grades govern all JBI prompts, including earlier R2 grade prompts. A missing grade from an exclusion cannot form a split. Eligibility, estimates, sampling and other questions stay open independently. Mark the article closed only when every comparison has no pending questions. The original reviews, reported grades, estimates and pooling decisions remain unchanged.
+
+The December 7 and 15 batches had 9,405 open field requests. The new rule closed 1,511 JBI requests. Of the 7,894 remaining requests, 124 are JBI prompts. The article count with any pending question fell from 429 to 404. Older dated tables retain their original row numbers and dispositions.
+
+To reproduce this revision, start from V2 commit `ae09802bba3646bb00e9c5e139167f82d4ee14ef` with the December 21 automation code. Run the following commands at the repository root. The installer checks the December 15 parent index. Finalization checks that only exclusion flags and their dependent hashes changed before updating the four summary manifests.
+
+```sh
+python automation/independent_r3/review_queue.py
+python automation/independent_r3/install_review_status.py
+python automation/independent_r3/finalize_review_status.py
+```
+
 ## December 15 follow-up
 
 The [review report](../../updates/independent_r3/2026-12-15/README.md) covers four new paired article reviews and three pooling corrections using existing estimates. The earlier December files retain their original dispositions. For current coverage and open material requests use [article_status.json](../../updates/independent_r3/2026-12-15/article_status.json).
@@ -49,7 +66,7 @@ For an eligible journal R3 ratio, the standard error comes from its compatible W
 
 The run used gpt-6-luna and claude-haiku-5-5. Both were requested at xhigh effort. The Cornell gateway echoed Luna’s effort. For Haiku it accepted the native Messages request with adaptive thinking and xhigh effort. Each model received the verified article and available scientific supplements and assessed the comparisons independently using the study design checklists in the pinned V2 release.
 
-`source_packet.py` processes the evidence locally. It extracts page text, renders scanned or table-heavy pages, supplies source locations, and handles tables or figures in supported supplement formats. `r3_protocol.py` defines the screening prompt, item-level JBI grading and numeric validation. `review.py` binds each saved response to the source hashes, prompt and model. It removes the locally downloaded components after both assessments cover every requested comparison. `cleanup_reviewed_copies.py` checks delayed browser downloads against the hashes from completed reviews and records the removal of matching copies.
+`source_packet.py` processes the evidence locally. It extracts page text, renders scanned or table-heavy pages, supplies source locations, and handles tables or figures in supported supplement formats. `r3_protocol.py` defines the screening prompt, item-level JBI grading and numeric validation. `review.py` binds each saved response to the source hashes, prompt and model. The private run retains downloaded components through adjudication. Use `apply_adjudication.py` with `--status STATUS.csv` to export the remaining review flags alongside the combined decisions. Preview eligible downloads with `cleanup_reviewed_copies.py --run DIRECTORY --status STATUS.csv` and add `--apply` to remove them. Cleanup checks the source manifest, paired assessments, complete context coverage and file hashes. Any pending question keeps the entire article. The script records removed files in the private paired receipt and preserves reviews and manifests.
 
 When an R2 DOI leads to another article, `doi` identifies the verified publication and `r2_doi` preserves the baseline value. For a paper published within a larger section, `source_container_doi` identifies the section.
 

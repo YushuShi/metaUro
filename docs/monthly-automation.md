@@ -12,6 +12,8 @@ The gateway preflight checks the model IDs before screening. Both tracks share t
 
 `gpt-6-astra` reviews disagreements at `xhigh`. Disputed contexts remain withheld from new automatic application until an explicit reviewed revision; a model recommendation or an edited CSV does not silently approve evidence. Root `monthlyHumanReview/<run_id>_<scope>.csv` queues show each pipeline's decisions, effect/CI/sample/quality claims and reasons alongside the disagreement fields and human annotation columns. Sequential R2/R3 comparisons are identified separately from independent pipeline comparisons.
 
+For paired full-text reviews, only a Fair versus Moderate or Good split between the two R3 reviewers requires human review of JBI. The worker removes other JBI fields before adjudication and keeps every unrelated discrepancy and explicit manual hold. A sequential R2/R3 difference does not create a second JBI request when the two independent R3 reviews are available. The rule leaves unpaired screening records and prior monthly receipts intact.
+
 ## Run and resume
 
 The schedule runs at 16:47 UTC on the 28th; GitHub can delay scheduled jobs. Manual dispatch defaults to a read-only service preflight. Select `update` for the complete pipeline.

@@ -1,5 +1,6 @@
 """Combine signed paired R3 results, retaining all estimates, JBI responses and source locations."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -7,9 +8,44 @@ import tempfile
 
 from quantitative_completion import complete_assessment
 
+MODELS = {"luna": "gpt-6-luna", "haiku": "claude-haiku-5-5"}
+
 
 def read(path):
     return json.loads(path.read_bytes())
+
+
+def verified_pair(run, article):
+    """Bind both reviewers to the same article and complete comparison inventory."""
+    pmid = article["pmid"]
+    folder = run / "results" / pmid
+    paired = read(folder / "paired.json")
+    raw = (run / "articles" / pmid / "manifest.json").read_bytes()
+    manifest = json.loads(raw)
+    main = [f["sha256"] for f in paired["source_files"] if f["component"] == "article"]
+    if (paired["pmid"] != pmid or str(manifest["pmid"]) != pmid or
+            hashlib.sha256(raw).hexdigest() != paired["source_manifest_sha256"] or
+            main != [manifest["article"]["sha256"]]):
+        raise ValueError(f"Source receipt identity mismatch for PMID {pmid}")
+    decisions = {lane: {} for lane in MODELS}
+    for filename in paired["results"]:
+        if Path(filename).name != filename or (folder / filename).is_symlink():
+            raise ValueError("Invalid review filename")
+        doc = read(folder / filename)
+        lane = doc["reviewer"]
+        if (doc["pmid"] != pmid or doc["assessment"].get("pmid", pmid) != pmid or
+                lane not in MODELS or doc["model"] != MODELS[lane]):
+            raise ValueError(f"Reviewer identity mismatch for PMID {pmid}")
+        for row in doc["assessment"]["results"]:
+            cid = row["context_id"]
+            if cid in decisions[lane]:
+                raise ValueError(f"Duplicate {lane} review for {cid}")
+            decisions[lane][cid] = row
+    expected = {c["context_id"] for c in article["contexts"]}
+    if (not expected or len(expected) != len(article["contexts"]) or paired["contexts"] != len(expected)
+            or any(set(by_id) != expected for by_id in decisions.values())):
+        raise ValueError(f"Missing or unexpected context for PMID {pmid}")
+    return paired, manifest, decisions
 
 
 def assessment(row):
@@ -38,12 +74,7 @@ def assemble(run, output, included_pmids=None):
                 folder = run / "results" / pmid
                 if not (folder / "paired.json").is_file():
                     continue
-                paired = read(folder / "paired.json")
-                if paired["pmid"] != pmid:
-                    raise ValueError(f"Source receipt identity mismatch for PMID {pmid}")
-                if not paired["downloaded_components_deleted"]:
-                    continue
-                manifest = read(run / "articles" / pmid / "manifest.json")
+                paired, manifest, decisions = verified_pair(run, article)
                 identity = manifest.get("identity") or {}
                 discrepancy = identity.get("doi_discrepancy") or {}
                 container_doi = identity.get("source_container_doi")
@@ -58,28 +89,11 @@ def assemble(run, output, included_pmids=None):
                     doi = manifest.get("doi")
                 if doi:
                     doi = doi.removeprefix("https://doi.org/")
-                decisions = {"luna": {}, "haiku": {}}
-                models = {"luna": "gpt-6-luna", "haiku": "claude-haiku-5-5"}
-                for filename in paired["results"]:
-                    if Path(filename).name != filename:
-                        raise ValueError("Invalid review filename")
-                    doc = read(folder / filename)
-                    lane = doc["reviewer"]
-                    if doc["pmid"] != pmid or doc["model"] != models[lane]:
-                        raise ValueError(f"Reviewer identity mismatch for PMID {pmid}")
-                    for row in doc["assessment"]["results"]:
-                        cid = row["context_id"]
-                        if cid in decisions[lane]:
-                            raise ValueError(f"Duplicate {lane} review for {cid}")
-                        decisions[lane][cid] = assessment(complete_assessment(pmid, row))
-                expected = {c["context_id"] for c in article["contexts"]}
-                if any(set(by_id) != expected for by_id in decisions.values()):
-                    raise ValueError(f"Missing or unexpected context for PMID {pmid}")
                 for context in article["contexts"]:
                     cid = context["context_id"]
                     out = {"pmid": pmid, "doi": doi, "title": article["title"],
                            **{k: context.get(k) for k in ("scope", "context_id", "exposure", "cancer", "outcome")},
-                           "source_manifest_sha256": paired["source_manifest_sha256"], "models": models}
+                           "source_manifest_sha256": paired["source_manifest_sha256"], "models": MODELS}
                     if discrepancy:
                         out["r2_doi"] = article.get("doi")
                     if container_doi:
@@ -87,7 +101,7 @@ def assemble(run, output, included_pmids=None):
                     for lane, prior in (("luna", "Sol"), ("haiku", "Claude")):
                         baseline = context["r2_baseline_by_track"].get(prior) or {}
                         out[lane] = {"r2_jbi_grade": (baseline.get("jbi") or {}).get("grade"),
-                                     **decisions[lane][cid]}
+                                     **assessment(complete_assessment(pmid, decisions[lane][cid]))}
                     stream.write(json.dumps(out, ensure_ascii=False, allow_nan=False, separators=(",", ":"))+"\n")
                     total_contexts += 1
                 total_articles += 1

@@ -62,6 +62,10 @@ python scripts/verify_evidence.py
 python scripts/verify_evidence.py --original-parent /path/containing/metaPee/and/MetaVir
 ```
 
+## Full-text human review, December 21, 2026
+
+The [JBI review list](updates/independent_r3/2026-12-21/jbi_for_human_review.csv) shows the 63 comparisons where the two R3 reviewers split between Fair and Moderate or Good. The [full review queue](updates/independent_r3/2026-12-21/fields_for_human_review.csv) also includes eligibility, extraction and other pending questions. See the [review rules and status table](automation/independent_r3/README.md).
+
 ## Human review update — 14 September 2026
 
 The completed 8 September review CSVs supplied by the curator contain 68 urinary-cancer and 96 prostate-cancer review rows. Decisions are applied by context and estimate identity, with the original review text retained. Source selections use the chosen pipeline's estimate bundle; explicit corrections, reciprocal transformations, duplicate removals and unavailable estimates receive individual application receipts. Numerical results are not inferred from a statement of no association.

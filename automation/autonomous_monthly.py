@@ -129,6 +129,7 @@ def materialize(root, scope, work):
     # imports resolve exclusively against this pinned runtime and dataset.
     for name in ("autonomous_scope.py", "autonomous_projection.py", "prostate_scope_results.py", "preprint_recovery_bridge.py"):
         shutil.copyfile(root / "automation" / name, work / "automation" / name)
+    shutil.copyfile(root / "automation/independent_r3/review_policy.py", work / "automation/review_policy.py")
     # The approved ASB rows already exist in the urinary evidence. Their
     # translated summary label must travel with the next published overlay,
     # rather than editing the immutable source catalog or today's summaries.
@@ -361,8 +362,9 @@ def prepare_overlays(root, audit, result):
                     "runtime_sha256": read(audit / "input.json")["runtime_sha256"],
                     "screening_receipt": str((audit / scope / "screening/autonomous_scope.json").relative_to(root)),
                     "screening_receipt_sha256": sha(audit / scope / "screening/autonomous_scope.json")}
-        if old.get("r3_adjudication"):
-            manifest["r3_adjudication"] = copy.deepcopy(old["r3_adjudication"])
+        for field in ("r3_adjudication", "r3_followup", "r3_review"):
+            if old.get(field):
+                manifest[field] = copy.deepcopy(old[field])
         runs = copy.deepcopy(old.get('screening_runs', []))
         lineage = {'run_id': result['run_id'], 'files': {}}
         for name in ('first_screen.json', 'final_screening.json', 'monthly_application_filter.json'):
@@ -575,6 +577,14 @@ import an analysis engine, make requests, or perform pooling/review work.
         from automation.preprint_recovery_bridge import validate_published_recovery
         validate_published_recovery(root, receipt.get("preprint_recovery"))
         manifest = load_overlay(root,scope)
+        if review := manifest.get("r3_review"):
+            status = bound(root, review["path"])
+            inventory = status.parent / "manifest.json"
+            if sha(status) != review["review_status_sha256"] or sha(inventory) != review["manifest_sha256"]:
+                raise ValueError("R3 review status checksum mismatch")
+            for filename, digest in read(inventory)["files"].items():
+                if sha(bound(status.parent, filename)) != digest:
+                    raise ValueError("R3 review queue checksum mismatch")
         if manifest.get("search_through") != cutoff or manifest.get("producer") != "metaUro":
             raise ValueError("Monthly scope provenance is invalid")
         for entry in manifest["files"].values():

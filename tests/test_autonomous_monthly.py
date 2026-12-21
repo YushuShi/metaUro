@@ -24,7 +24,8 @@ def scaffold(root):
         write(base/'Cached_results/fiber/cancer_incidence_true_all.json', {'studies':[study('1')]})
     write(root/'runtime_code/monthly/manifest.json', {'version':monthly.VERSION,'files':files})
     write(root/'updates/manifest.json', {'schema_version':1,'sources':{}})
-    for name in ('autonomous_scope.py','autonomous_projection.py','prostate_scope_results.py','preprint_recovery_bridge.py'):
+    for name in ('autonomous_scope.py','autonomous_projection.py','prostate_scope_results.py',
+                 'preprint_recovery_bridge.py','independent_r3/review_policy.py'):
         path = root/'automation'/name
         path.parent.mkdir(parents=True,exist_ok=True)
         path.write_text('# isolated fixture\n')
@@ -74,6 +75,7 @@ def test_materialized_work_is_not_hardlinked_to_immutable_evidence(tmp_path):
     (work/relative).write_text('{}')
     assert baseline.read_bytes()==before
     assert (work/'automation/autonomous_scope.py').exists()
+    assert (work/'automation/review_policy.py').exists()
 
 
 def test_interrupted_window_is_frozen(tmp_path):

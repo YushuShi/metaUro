@@ -44,7 +44,8 @@ def publish(run, batch, workbook, output):
         pair_dir = run / "results" / pmid
         pair = read(pair_dir / "paired.json")
         main = [f["sha256"] for f in pair["source_files"] if f["component"] == "article"]
-        if main != [source["sha256"]] or not pair["downloaded_components_deleted"]:
+        if (pair["pmid"] != pmid or main != [source["sha256"]] or
+                digest(run / "articles" / pmid / "manifest.json") != pair["source_manifest_sha256"]):
             raise ValueError("Unverified reviewed source: " + pmid)
         exposures = defaultdict(dict)
         for member in pair["results"]:

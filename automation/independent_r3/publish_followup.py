@@ -9,6 +9,7 @@ from pathlib import Path
 
 import publish_adjudication as native
 import refresh_adjudicated_caches as recalc
+from review_policy import crosses_fair
 from apply_adjudication import compatible_ratio, primary, WALD
 from automation.sync_sources import assembled_source, read, write, sha, allowed, load_overlay
 
@@ -261,7 +262,7 @@ def resolve():
                 if compatible_ratio(estimate) is not None:
                     raise ValueError("Ecological coefficient was classified as a ratio")
             estimate["total_n_basis"]=note
-            pending = p in ("20150635","33283531")
+            pending = a["decision"] != b["decision"] or crosses_fair(a["jbi_grade"], b["jbi_grade"])
             differences.append({"context_id":cid,"differences":diff,"human_review_pending":pending,
                 "resolution":reason, "sample_size_note":note, "missing_material":missing,
                 "jbi_basis":"Luna retained per project preference. Both item-level checklists are recorded where available."})

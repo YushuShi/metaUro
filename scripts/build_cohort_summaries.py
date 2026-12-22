@@ -120,10 +120,12 @@ def build(source, mode, languages=None,keep_latest_cohort=True,include_preprints
         sheet.append(['Unknown cohort/date or tied publication dates', 'Retained'])
         sheet.append(['Recorded source evidence', 'All records preserved; include-all is the default.'])
         sheet.append(['Disease','Exposure','Earlier PMID','Retained PMID','Cohorts'])
-        disease = args[0] if args else kwargs.get('disease')
-        dataset = 'dietary' if '_dietary' in Path(path).stem else 'combined'
+        # The urinary renderer passes only path and rows. Its running audit
+        # also contains earlier diseases, including inherited kidney estimates.
+        # Both renderers use the same filename convention.
+        scope, dataset = Path(path).stem.removeprefix('exposures_meta_analysis_').rsplit('_', 1)
         for audit in audits:
-            if disease and audit['disease'] != disease or audit['dataset'] != dataset: continue
+            if renderer.safe_component(audit['disease']) != scope or audit['dataset'] != dataset: continue
             for item in audit.get('excluded', []):
                 sheet.append([audit['disease'], audit['exposure'], item['pmid'], item['retained_pmid'], '; '.join(item['cohort_ids'])])
         sheet.column_dimensions['A'].width = 48

@@ -70,6 +70,9 @@ def normalize_cohort_name(value):
     aliases = (
         (r'\bnurses? health stud(?:y|ies)\b', 'nhs'),
         (r'\bhealth professionals follow up study\b', 'hpfs'),
+        # Allen and Floud use both names for the same UK cohort. A bare
+        # acronym alone is insufficient to identify an unrelated study.
+        (r'\b(?:(?:u ?k|united kingdom) )?million women study(?: mws)?\b', 'million women study'),
         (r'\bwomens health initiative\b', 'whi'),
         (r'\bwomens health study\b', 'whs'),
         (r'\beuropean prospective investigation into cancer and nutrition\b', 'epic'),

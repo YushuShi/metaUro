@@ -1,11 +1,13 @@
 # Optional cohort selection
 
-Include-all remains the default for displays, pooling and sample-size planning.
-Settings and Summary provide an optional latest-publication selection within
-each poolable comparison. NHS, NHS II and NHS III are separate cohorts. Unknown
+The app defaults to the latest eligible publication within each poolable
+comparison. Settings and Summary also allow all publications. “UK Million
+Women Study” and “Million Women Study” refer to the same cohort, as documented
+in the [December 2026 correction](../evidence-revisions/million-women-2026-12-22/README.md).
+NHS, NHS II and NHS III are separate cohorts. Unknown
 identities/dates and tied or overlapping date ranges remain included conservatively.
 Inseparable multi-cohort estimates stay whole; older reports overlapping an accepted
-newer cohort are omitted from the optional analysis. No recorded evidence is
+newer cohort are omitted from the latest-publication analysis. No recorded evidence is
 deleted; older records remain available in study details.
 
 `data/cohort_registry.json` adds cohort identities and original publication-date

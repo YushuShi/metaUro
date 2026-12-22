@@ -10,6 +10,28 @@ import summary_outputs
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_million_women_study_uses_newest_eligible_report_per_comparison():
+    from cohort_identity import normalize_cohort_name, select_latest_cohort_records
+
+    # Exercise actual registry names, plus the earlier report's written name
+    # in case its percentage change is ever harmonized to a poolable ratio.
+    alcohol = {'Exposure': 'Alcohol', 'Disease': 'Renal cell carcinoma'}
+    allen09 = dict(alcohol, PMID='19244173', Year=2009, cohort_name='Million Women Study (MWS)')
+    allen11 = dict(alcohol, PMID='21407222')
+    floud = dict(alcohol, PMID='37587405')
+    coffee = dict(allen11, Exposure='Coffee')
+    rows = [allen09, allen11, floud, coffee]
+    selected, audit = select_latest_cohort_records(rows, repo_root=ROOT)
+    assert selected == [floud, coffee]
+    assert {(r['pmid'], r['retained_pmid']) for r in audit['excluded']} == {
+        ('19244173', '37587405'), ('21407222', '37587405')}
+    assert select_latest_cohort_records(rows, enabled=False)[0] == rows
+    assert select_latest_cohort_records([allen11], repo_root=ROOT)[0] == [allen11]
+    assert normalize_cohort_name('U.K. Million Women Study') == normalize_cohort_name('million_women_study')
+    assert normalize_cohort_name('UK Million Women Study II') != normalize_cohort_name('Million Women Study')
+    assert normalize_cohort_name('MWS') != normalize_cohort_name('Million Women Study')
+
+
 @pytest.mark.parametrize('source', ['MetaVir', 'metaPee'])
 def test_final_capture_selects_only_working_frame_and_keeps_rounds(source):
     path = ROOT / 'runtime_code' / source / 'analysis_settings_backend.py'

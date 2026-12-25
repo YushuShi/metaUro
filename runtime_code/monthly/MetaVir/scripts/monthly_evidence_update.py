@@ -2561,13 +2561,8 @@ def study_row(item: dict[str, Any]) -> dict[str, Any]:
         )
 
     measurement_support = excerpt("exposure_measurement")
-    raw_measurement = one_line(extraction.get("exposure_measurement_type")).lower()
-    if any(term in raw_measurement for term in ("diet", "questionnaire", "self-report", "recall")):
-        measurement_type = "dietary_intake"
-    elif any(term in raw_measurement for term in ("biospecimen", "blood", "serum", "plasma", "urine")):
-        measurement_type = "human_biospecimen"
-    else:
-        measurement_type = "unclear"
+    from measurement_classification import classify_extraction
+    measurement_type = classify_extraction(extraction)
     total_n = extraction.get("total_n")
     cases = extraction.get("cases")
     baseline_risk = (

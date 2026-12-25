@@ -12,6 +12,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from automation.sync_sources import allowed, read, sha, write, load_overlay, assembled_source
+from measurement_classification import classify_measurement
 from apply_adjudication import RATIO
 
 VERSION = "r3-adjudicated-2026-12-07"
@@ -27,14 +28,7 @@ def slug(value):
 
 
 def display_measurement(estimate):
-    value = str(estimate.get("exposure_measurement") or "").lower()
-    if re.search(r"\b(?:supplements?|supplementation|randomi[sz]ed|placebo|capsules?)\b", value):
-        return "supplement"
-    if re.search(r"\b(?:serum|plasma|biospecimen|blood|toenail|adipose|erythrocyte|urine)\b", value):
-        return "human_biospecimen"
-    if re.search(r"\b(?:diet|dietary|questionnaire|ffq|recall|consumption|intake|food|beverage)\b", value):
-        return "dietary_intake"
-    return "unclear"
+    return classify_measurement(estimate.get("exposure_measurement"))
 
 
 def numeric_p(value):
@@ -126,6 +120,9 @@ def native_row(record, prior, prior_row):
         "evidence_revision": VERSION, "source_review_id": cid,
         "combined_source_extraction": {**estimate, "comparison_type": contrast, "ci_confidence_level": level},
     })
+    if row["exposure_measurement_type"] != "unclear":
+        row["measurement_revision"] = {"source": "adjudicated_journal_r3",
+                                       "classification": row["exposure_measurement_type"]}
     return row
 
 

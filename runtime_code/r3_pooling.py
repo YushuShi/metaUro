@@ -56,6 +56,12 @@ def install_assembled_policy(directory):
 '''),
         "scripts/build_summary_plots.py": (SUMMARY_GATE, '''        & enough_information(frame)
 '''),
+        # Keep reviewed measurement labels when the app reapplies food defaults.
+        "scripts/dietary_only_policy.py": (
+            "    target = exposure if exposure is not None else exposure_for(row)\n",
+            "    if row.get('measurement_revision'):\n"
+            "        return row\n"
+            "    target = exposure if exposure is not None else exposure_for(row)\n"),
         "scripts/subexposure_policy.py": (
             "        n,e,lo,hi=(float(str(row.get(k)).replace(',','')) for k in ['Sample Size','Effect Size','Lower CI','Upper CI'])\n"
             "        if not all(math.isfinite(x) for x in [n,e,lo,hi]) or n<=0 or n!=int(n) or not lo<=e<=hi or lo>=hi:return False\n",

@@ -5,12 +5,17 @@ from functools import lru_cache
 import json
 from pathlib import Path
 import re
+import sys
 import unicodedata
 
 ROOT = Path(__file__).resolve().parents[1]
+# Materialized workers have their own pinned copy. For direct execution of a
+# vendored worker, resolve the shared module from the repository instead.
+if ROOT.parent.name == 'monthly' and ROOT.parents[1].name == 'runtime_code':
+    sys.path.append(str(ROOT.parents[2]))
 AUDIT_FIELDS = (
     'exposure_measurement_type_original', 'exposure_measurement_original_fields',
-    'exposure_measurement_overridden', 'exposure_measurement_policy',
+    'exposure_measurement_overridden', 'exposure_measurement_policy', 'measurement_revision',
 )
 ALIASES = ('exposure_measurement_type', 'exposure_measurement',
            'Exposure Measurement Type', 'Exposure Measurement', 'Exposure measurement')
@@ -51,6 +56,9 @@ def apply_row(record, exposure=None, repo_root=None, *, inplace=False):
     if not isinstance(record, dict):
         return deepcopy(record) if not inplace else record
     row = record if inplace else deepcopy(record)
+    # Preserve a reviewed estimate-specific correction ahead of the category default.
+    if row.get('measurement_revision'):
+        return row
     target = exposure if exposure is not None else exposure_for(row)
     if not target or not is_dietary_only_exposure(target, repo_root):
         return row
@@ -58,6 +66,19 @@ def apply_row(record, exposure=None, repo_root=None, *, inplace=False):
     if not isinstance(row.get('exposure_measurement_original_fields'), dict):
         row['exposure_measurement_original_fields'] = {field: deepcopy(row[field]) for field in ALIASES if field in row}
         row['exposure_measurement_type_original'] = deepcopy(row.get('exposure_measurement_type'))
+    # A food label alone cannot override a measured specimen, a supplement
+    # intervention or a combined dietary and supplemental estimate.
+    from measurement_classification import classify_extraction
+    resolved = classify_extraction(row)
+    if resolved in {'human_biospecimen', 'supplement', 'mixed'}:
+        row['exposure_measurement_type'] = resolved
+        for field in ALIASES[1:]:
+            if field in row:
+                row[field] = resolved
+        row.pop('exposure_measurement_overridden', None)
+        row.pop('exposure_measurement_policy', None)
+        row['measurement_revision'] = {'source': 'monthly_measurement', 'classification': resolved}
+        return row
     row['exposure_measurement_type'] = 'dietary_intake'
     for field in ALIASES[1:]:
         if field in row:
@@ -92,15 +113,13 @@ def apply_record(record, exposure=None, repo_root=None, *, inplace=False):
 
 
 def prompt_note(exposure=None, repo_root=None):
-    if exposure is not None:
-        if not is_dietary_only_exposure(exposure, repo_root):
-            return ''
-        return ('PROJECT EXPOSURE-MEASUREMENT RULE: For '+str(exposure)+', the saved exposure_measurement_type is dietary_intake (Dietary intake only). '
-                'Record the actual measurement method in the evidence notes; the project classification override retains original-source provenance. '
-                'This rule does not change eligibility, quality, effect values, study design, or route-of-administration facts.')
-    return ('PROJECT EXPOSURE-MEASUREMENT RULE: Approved food/intake/diet and botanical/fruit/vegetable exposure names are classified as dietary_intake '
-            '(Dietary intake only) by the saved-results policy. Keep the actual reported measurement method and administration route in evidence notes. '
-            'The override does not change eligibility, quality, effect values, or study design.')
+    if exposure is not None and not is_dietary_only_exposure(exposure, repo_root):
+        return ''
+    target = str(exposure) if exposure is not None else 'approved food and botanical exposures'
+    return ('PROJECT EXPOSURE-MEASUREMENT RULE: For '+target+', dietary_intake is the default only. '
+            'Record the actual source of the estimate, including any measured specimen, supplement, '
+            'or combined food and supplement intake. Cite the measurement in the evidence notes. '
+            'This rule does not change eligibility, quality, effect values, or study design.')
 
 
 # Descriptive aliases for adapters in the individual repositories.

@@ -36,6 +36,7 @@ def _source_identity(value):
 
 def display_row(item):
     """Project existing evidence faithfully; missing numeric fields stay null."""
+    from measurement_classification import classify_extraction
     e = copy.deepcopy(item.get('extraction') or {})
     jbi = copy.deepcopy(item.get('jbi') or {})
     def number(value):
@@ -67,7 +68,7 @@ def display_row(item):
            'Gender': e.get('gender') or 'NA', 'Ethnicity': e.get('ethnicity') or 'NA',
            'Continent': e.get('continent') or 'NA', 'Population': e.get('population') or 'NA',
            'comparison_type': e.get('comparison_type') or 'NA',
-           'exposure_measurement_type': e.get('exposure_measurement_type') or 'unclear',
+           'exposure_measurement_type': classify_extraction(e),
            'extraction_supporting_text': {k: v.get('excerpt', '') for k,v in (e.get('evidence') or {}).items() if isinstance(v, dict)},
            'Direct Exposure': direct, 'Displayed Exposure': item.get('exposure'),
            'Hierarchy Inherited': bool(item.get('hierarchy_inherited')),

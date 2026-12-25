@@ -183,6 +183,11 @@ missing. For included contexts, extract only explicit evidence. Classify
 exposure_subtype as whole_food, dietary_component, human_biomarker, supplement,
 or mixed_or_unclear; in particular, do not treat tomato food intake, dietary
 lycopene, circulating lycopene, and lycopene supplements as interchangeable.
+Classify exposure_measurement_type for the specific estimate. Use dietary_intake
+for food and drink, human_biospecimen for measured biomarkers, supplement for
+supplement use or assignment, mixed for inseparable combinations, and unclear
+when unknown. Excluding or adjusting for supplements does not make the estimate
+a supplement exposure.
 Keep the effect type and effect value exactly as reported by the paper; do not
 convert an OR or HR to an RR during extraction. Record gender as exactly Male,
 Female, Mixed, or NA; use NA when the abstract does not establish it. Record
@@ -878,7 +883,7 @@ def _extraction_schema() -> dict[str, Any]:
         },
         "exposure_measurement_type": {
             "type": "string",
-            "enum": ["dietary_intake", "human_biospecimen", "unclear"],
+            "enum": ["dietary_intake", "human_biospecimen", "supplement", "mixed", "unclear"],
         },
         "needs_inversion": {"type": "boolean"},
         "evidence": _evidence_schema(),
@@ -1958,7 +1963,7 @@ def _normalise_extraction(
     ):
         raise ScreeningValidationError("cases cannot exceed total_n")
     measurement = extraction.get("exposure_measurement_type")
-    if measurement not in {None, "NA", "dietary_intake", "human_biospecimen", "unclear"}:
+    if measurement not in {None, "NA", "dietary_intake", "human_biospecimen", "supplement", "mixed", "unclear"}:
         raise ScreeningValidationError(f"Invalid exposure_measurement_type: {measurement!r}")
     if extraction.get("exposure_subtype") not in {
         "whole_food",

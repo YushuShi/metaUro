@@ -1468,6 +1468,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <option value="unclear" ${(!study.exposure_measurement_type || study.exposure_measurement_type === 'unclear') ? 'selected' : ''}>Unclear</option>
                         <option value="dietary_intake" ${study.exposure_measurement_type === 'dietary_intake' ? 'selected' : ''}>Dietary intake only</option>
                         <option value="human_biospecimen" ${study.exposure_measurement_type === 'human_biospecimen' ? 'selected' : ''}>Biospecimen</option>
+                        <option value="supplement" ${study.exposure_measurement_type === 'supplement' ? 'selected' : ''}>Supplement</option>
+                        <option value="mixed" ${study.exposure_measurement_type === 'mixed' ? 'selected' : ''}>Mixed sources</option>
                     </select>
                 </td>
                 <td class="notranslate" translate="no" style="font-size: 0.75em;" title="${unselectedReason}">${study.Journal || '-'}</td>

@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def scaffold(root):
+    (root / monthly.MEASUREMENT_MODULE).write_text("# fixture classifier\n")
     write(root/monthly.CONFIG, {'scopes': {scope:{'bootstrap_through':'2026-08-31'} for scope in monthly.SOURCES}})
     files = {}
     for scope in monthly.SOURCES:
@@ -76,6 +77,7 @@ def test_materialized_work_is_not_hardlinked_to_immutable_evidence(tmp_path):
     assert baseline.read_bytes()==before
     assert (work/'automation/autonomous_scope.py').exists()
     assert (work/'automation/review_policy.py').exists()
+    assert (work / monthly.MEASUREMENT_MODULE).read_bytes() == (root / monthly.MEASUREMENT_MODULE).read_bytes()
 
 
 def test_interrupted_window_is_frozen(tmp_path):
@@ -110,11 +112,15 @@ def prepared_fixture(root, changed_historical=False):
     return audit,result
 
 
-def test_both_scopes_prepare_without_publishing_pointer(tmp_path):
+def test_both_scopes_prepare_without_publishing_pointer(tmp_path,monkeypatch):
     audit,result=prepared_fixture(tmp_path)
+    revision = {'source': 'reviewed measurements'}
+    monkeypatch.setattr(monthly, 'load_overlay', lambda *_: {'measurement_revision':revision})
     before=(tmp_path/'updates/manifest.json').read_bytes()
     monthly.prepare_overlays(tmp_path,audit,result)
     assert set(result['prepared_overlay_index']['sources'])==set(monthly.SOURCES)
+    for entry in result['prepared_overlay_index']['sources'].values():
+        assert read(tmp_path/'updates'/entry['manifest'])['measurement_revision']==revision
     assert (tmp_path/'updates/manifest.json').read_bytes()==before
     assert not (tmp_path/'updates/monthly/state.json').exists()
 

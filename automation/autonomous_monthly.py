@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 VERSION = "metauro-autonomous-monthly-v1"
 MODELS = tuple(dict.fromkeys(monthly_profile.MODELS.values()))
 CONFIG = "automation/autonomous_monthly_config.json"
+MEASUREMENT_MODULE = "measurement_classification.py"
 
 
 def environment(environ=None):
@@ -120,6 +121,8 @@ def materialize(root, scope, work):
             target = work / path.relative_to(runtime)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, target)
+    # Standalone workers also run scripts without the parent PYTHONPATH.
+    shutil.copyfile(root / MEASUREMENT_MODULE, work / MEASUREMENT_MODULE)
     # Calculations use metaUro's already published request/quality/baseline
     # controls, including the trend-CI protections, rather than older defaults.
     settings = root / 'runtime_code' / scope / 'analysis_settings_backend.py'
@@ -225,6 +228,7 @@ def prepare(root=ROOT, *, today=None):
     current_index = read(root / "updates/manifest.json", {"schema_version": 1, "sources": {}})
     pinned = read(audit / "input.json", {})
     inputs = {"version": VERSION, "runtime_sha256": check["runtime_sha256"],
+              "measurement_sha256": sha(root / MEASUREMENT_MODULE),
               "screening_profile": check["screening_profile"],
               "overlay_index": current_index, "window": span}
     if pinned and pinned != inputs:
@@ -251,6 +255,8 @@ def prepare(root=ROOT, *, today=None):
                     saved = audit / scope / label
                     if saved.exists():
                         shutil.copytree(saved, work/'data'/kind/native_id, dirs_exist_ok=True)
+            if sha(work / MEASUREMENT_MODULE) != inputs["measurement_sha256"]:
+                raise ValueError("Monthly worker measurement classifier changed")
             from automation.preprint_recovery_bridge import restore_private
             restore_private(root, work, scope, span['start_dates'][scope] + '_' + span['end_date'])
             env = environment()
@@ -362,7 +368,7 @@ def prepare_overlays(root, audit, result):
                     "runtime_sha256": read(audit / "input.json")["runtime_sha256"],
                     "screening_receipt": str((audit / scope / "screening/autonomous_scope.json").relative_to(root)),
                     "screening_receipt_sha256": sha(audit / scope / "screening/autonomous_scope.json")}
-        for field in ("r3_adjudication", "r3_followup", "r3_review"):
+        for field in ("r3_adjudication", "r3_followup", "r3_review", "measurement_revision"):
             if old.get(field):
                 manifest[field] = copy.deepcopy(old[field])
         runs = copy.deepcopy(old.get('screening_runs', []))
@@ -670,6 +676,8 @@ def restore(root=ROOT):
             for input_file in sorted(folder.glob('updates/monthly/*/input.json'),reverse=True):
                 pinned = read(input_file)
                 if pinned.get('overlay_index') != current or pinned.get('runtime_sha256') != runtime_sha:
+                    continue
+                if pinned.get('measurement_sha256') != sha(root / MEASUREMENT_MODULE):
                     continue
                 span = pinned.get('window',{})
                 run_id = span.get('run_id','')

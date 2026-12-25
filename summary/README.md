@@ -9,8 +9,12 @@ metaPee or MetaVir output directories.
 - `yes/locales/` and `no/locales/`: translated PDFs (`ko`, `nl`, `zh-CN`, `zh-TW`).
 
 Each mode has one `summary_manifest.json` containing the disease scopes, available
-files, checksums, and evidence/code fingerprints. Combined and dietary workbooks
-are different analyses. English PDFs sit beside their workbooks.
+files, checksums, and evidence/code fingerprints. Combined workbooks include
+all eligible measurement types. The existing `_dietary` filenames now denote
+the **Dietary intake or supplement only** analysis. It groups food and beverage
+intake, supplements, and totals from both sources. Biospecimens, mixed scores
+involving biomarkers, and unclear measurements stay outside that view.
+English PDFs sit beside their workbooks.
 
 To update all summary workbooks and PDFs after editing saved evidence or analysis
 code, run from the metaUro repository:

@@ -5,12 +5,21 @@ import json
 import math
 from pathlib import Path
 
+from intake_view import is_intake_estimate
 from runtime_code.sample_size_summary_native import (
-    _baseline, _distinct_count, _exposures, _frame, _native_rows, _point_style,
+    _baseline, _distinct_count, _exposures, _frame as _native_frame, _native_rows, _point_style,
     _read, _scopes, _settings, _source,
 )
 from sample_size_planning import DEFAULTS, planning, total_sample_size
 from sample_size_trial_direction import trial_direction
+
+
+def _frame(rows, dietary):
+    """Apply the shared intake filter before native quality and effect checks."""
+    if dietary:
+        rows = [row for row in rows if is_intake_estimate(row)]
+    # The sealed native dietary filter would drop supplement estimates.
+    return _native_frame(rows, dietary=False)
 
 
 def _pool(namespace, repo, scope, exposure, rows, baseline, settings, dietary):

@@ -79,7 +79,7 @@ async function runtime({search='',state={keep_latest_cohort:true},repository='Me
  assert(failedCustom.nodes['sample-summary-plots'].textContent.includes('Coffee'));
  console.log('PASS inline default plots, sorting and export before settings load, no default API requests, local display limits, and saved custom settings.');
  const ui=await runtime();assert.equal(ui.nodes['sample-baseline'].value,'1');assert.equal(ui.nodes['sample-summary-plots'].children.length,4);assert(!ui.requests.at(-1).searchParams.has('baseline_percent'));
- const titles=ui.nodes['sample-summary-plots'].children.map(card=>card.children[0].textContent);assert.deepEqual(titles,['All exposure measurements · Prospective','All exposure measurements · Retrospective','Dietary only · Prospective','Dietary only · Retrospective']);
+ const titles=ui.nodes['sample-summary-plots'].children.map(card=>card.children[0].textContent);assert.deepEqual(titles,['All exposure measurements · Prospective','All exposure measurements · Retrospective','Dietary intake or supplement only · Prospective','Dietary intake or supplement only · Retrospective']);
  const text=ui.nodes['sample-summary-plots'].textContent;assert(text.includes('Coffee'));for(const excluded of ['One study','Invalid N','Missing ES'])assert(!text.includes(excluded));
  await ui.editBaseline('7');await ui.submit();assert.equal(ui.requests.at(-1).searchParams.get('baseline_percent'),'7');
  await ui.changeDisease('B');assert.equal(ui.nodes['sample-baseline'].value,'2');assert(!ui.requests.at(-1).searchParams.has('baseline_percent'));assert.equal(ui.requests.at(-1).searchParams.get('disease'),'B');

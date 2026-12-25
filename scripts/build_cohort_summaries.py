@@ -19,7 +19,7 @@ def build(source, mode, languages=None,keep_latest_cohort=True,include_preprints
     os.environ['MPLBACKEND'] = 'Agg'
     sys.path.insert(0, str(ROOT))
     from automation.sync_sources import assembled_source
-    from summary_outputs import cache_dir, summary_dir
+    from summary_outputs import cache_dir, summary_dir, install_intake_summary
     source_root = assembled_source(ROOT, source)
     os.environ['METAURO_SUMMARY_SOURCE_ROOT'] = str(source_root)
     sys.path[:0] = [str(ROOT / 'runtime_code' / source), str(source_root)]
@@ -32,6 +32,8 @@ def build(source, mode, languages=None,keep_latest_cohort=True,include_preprints
     renderer = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = renderer
     spec.loader.exec_module(renderer)
+    # Wrap the native reader before recording the dataset-specific cohort audit.
+    install_intake_summary(renderer)
     audits = []
     source_errors = []
     original = renderer.summarize_cache
@@ -156,7 +158,7 @@ def build(source, mode, languages=None,keep_latest_cohort=True,include_preprints
         manifest=renderer.build(stage,summary_dir(ROOT,source,mode),languages)
     directory=summary_dir(ROOT,source,mode)
     namespace=next(parent for parent in (directory,*directory.parents) if parent.name=='preprints_included')
-    write_preprint_summary_seal(namespace,ROOT,{relative:hashlib.sha256((ROOT/relative).read_bytes()).hexdigest() for relative in ('app.py', 'source_worker.py', 'summary_outputs.py', 'scripts/build_preprint_summaries.py', 'scripts/build_cohort_summaries.py', 'runtime_code/manifest.json', 'runtime_code/MetaVir/analysis_settings_backend.py', 'runtime_code/metaPee/analysis_settings_backend.py', 'prostate_scopes.py', 'cohort_identity.py')})
+    write_preprint_summary_seal(namespace,ROOT,{relative:hashlib.sha256((ROOT/relative).read_bytes()).hexdigest() for relative in ('app.py', 'source_worker.py', 'summary_outputs.py', 'intake_view.py', 'display_localization.py', 'scripts/build_preprint_summaries.py', 'scripts/build_cohort_summaries.py', 'runtime_code/manifest.json', 'runtime_code/MetaVir/analysis_settings_backend.py', 'runtime_code/metaPee/analysis_settings_backend.py', 'prostate_scopes.py', 'cohort_identity.py')})
     return manifest
 
 

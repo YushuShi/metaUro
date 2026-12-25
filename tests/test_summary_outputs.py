@@ -9,6 +9,49 @@ import summary_outputs as outputs
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_intake_summary_preserves_native_measurements_and_combined_view(tmp_path):
+    from types import SimpleNamespace
+    rows = [
+        {'PMID': '1', 'exposure_measurement_type': 'dietary_intake'},
+        {'PMID': '1', 'exposure_measurement_type': 'supplement'},
+        {'PMID': '2', 'exposure_measurement_type': 'mixed',
+         'comparison_type': 'Total calcium from food and supplements'},
+        {'PMID': '3', 'exposure_measurement_type': 'mixed',
+         'comparison_type': 'Combined plasma and dietary carotenoid score'},
+        {'PMID': '4', 'exposure_measurement_type': 'human_biospecimen'},
+        {'PMID': '5', 'exposure_measurement_type': 'unclear'},
+    ]
+    path = tmp_path / 'test.json'
+    saved = json.dumps({'studies': rows, 'disease_hierarchy_prebuilt': True})
+    path.write_text(saved)
+
+    def native(path, disease, exposure, dietary):
+        assert not dietary  # The shared predicate supersedes the food-only check.
+        payload = json.loads(path.read_text(encoding='utf-8'))
+        assert payload['disease_hierarchy_prebuilt']
+        return payload['studies']
+
+    renderer = SimpleNamespace(summarize_cache=native)
+    outputs.install_intake_summary(renderer)
+    summarize = renderer.summarize_cache
+    outputs.install_intake_summary(renderer)
+    assert renderer.summarize_cache is summarize
+    assert summarize(path, 'Disease', 'Exposure', True) == rows[:3]
+    assert summarize(path, 'Disease', 'Exposure', False) == rows
+    assert path.read_text() == saved
+
+
+def test_intake_plot_subtitle_in_every_supported_language():
+    from types import SimpleNamespace
+    from display_localization import install_plot_localization
+    languages = ('en', 'zh-CN', 'zh-TW', 'nl', 'ko', 'es', 'fr')
+    module = SimpleNamespace(PLOT_STRINGS={'dietary_subtitle': dict.fromkeys(languages, 'old')})
+    install_plot_localization(module)
+    subtitles = module.PLOT_STRINGS['dietary_subtitle']
+    assert subtitles['en'] == 'Dietary intake or supplement only'
+    assert all(subtitles[locale] and subtitles[locale] != 'old' for locale in languages)
+
+
 @pytest.mark.parametrize('latest', ['yes', 'no'])
 def test_shared_summary_directory_and_legacy_output_redirection(monkeypatch, latest):
     monkeypatch.setenv('METAURO_KEEP_LATEST_COHORT', latest)

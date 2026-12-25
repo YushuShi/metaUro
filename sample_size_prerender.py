@@ -10,6 +10,8 @@ import textwrap
 
 from jinja2 import Environment, StrictUndefined
 
+from intake_ui import INTAKE_LABEL
+
 _COLOR = re.compile(r"#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3}(?:[0-9a-fA-F]{2})?)?\Z")
 _PANEL_ORDER = [(m, d) for m in ("all", "dietary") for d in ("prospective", "retrospective")]
 _TEMPLATE = Environment(autoescape=True, undefined=StrictUndefined, trim_blocks=True,
@@ -158,7 +160,7 @@ def render_default_panels(summary, disease_label, maximum=20000):
         measure = data.get("effect_label") or data.get("effect_measure") or ("RR" if design == "prospective" else "OR")
         ratio = measure.upper() in ("RR", "OR")
         axis = f"ln({measure})" if ratio else measure
-        group = "Dietary only" if measurement == "dietary" else "All exposure measurements"
+        group = INTAKE_LABEL if measurement == "dietary" else "All exposure measurements"
         eligible = list(_rows(data.get("points", []), ratio))
         visible = [row for row in eligible if row["n"] <= maximum]
         above = len(eligible) - len(visible)

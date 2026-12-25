@@ -41,8 +41,10 @@ SUMMARY_MANIFESTS = {
     'MetaVir': 'summary/{mode}/summary_manifest.json',
 }
 from display_localization import normalize_catalog
+from intake_ui import INTAKE_TRANSLATIONS, annotate_intake_rows, apply_intake_labels, patch_intake_filter
 
 UI_LABEL_TRANSLATIONS = {
+    **INTAKE_TRANSLATIONS,
     'Bladder, kidney, renal pelvis, and prostate cancers.': {'zh-CN':'膀胱癌、肾癌、肾盂癌及前列腺癌。','zh-TW':'膀胱癌、腎癌、腎盂癌及攝護腺癌。','nl':'Blaas-, nier-, nierbekken- en prostaatkanker.','ko':'방광암, 신장암, 신우암 및 전립선암.'},
     'Settings': {'zh-CN': '设置', 'zh-TW': '設定', 'nl': 'Instellingen', 'ko': '설정'},
     'Study selection': {'zh-CN': '研究筛选', 'zh-TW': '研究篩選', 'nl': 'Studieselectie', 'ko': '연구 선정'},
@@ -544,6 +546,7 @@ def decorate_html(body, source, path):
         for note in soup.select('.summary-method-note'):
             if note.get_text(' ', strip=True).startswith('Summary eligibility:'):
                 note.decompose()
+    apply_intake_labels(soup)
     config = dict(source=source, prefix=ctx['prefix'], current=ctx['current'], scopes=ctx['scopes'], page=ctx['page'], track=ctx['track'])
     bootstrap = soup.new_tag('script')
     bootstrap.string = 'window.MetaUro = ' + json.dumps(config).replace('<', '\\u003c') + ';'
@@ -561,9 +564,9 @@ def decorate_html(body, source, path):
         minimum['title'] = '0 includes studies regardless of case count. Missing cases use N × the baseline risk selected in Settings.'
     for script in soup.select('script[src]'):
         if '/static/script.js' in script['src']:
-            script['src'] = script['src'].split('?')[0] + '?v=20261022-pooling-counts'
+            script['src'] = script['src'].split('?')[0] + '?v=20261225-intake'
         elif '/static/i18n.js' in script['src']:
-            script['src'] = script['src'].split('?')[0] + '?v=20261022-pooling-counts'
+            script['src'] = script['src'].split('?')[0] + '?v=20261225-intake'
     # Relative downloads/links produced by source templates must stay with their source.
     for node in soup.select('[href], [src], [action], [data]'):
         for attr in ('href', 'src', 'action', 'data'):
@@ -738,12 +741,14 @@ def evidence(source, path):
             if plot_match:
                 filename = artifact.get('locales', {}).get(request.args.get('lang'), filename)
             asset = bound(folder, filename)
+            # Keep versioned paths and download URLs stable for existing links.
+            download_name = asset.name.replace('_dietary.', '_dietary_or_supplement.')
             response = send_file(
                 asset,
                 mimetype=('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
                           if workbook_match else 'application/pdf'),
                 as_attachment=bool(workbook_match),
-                download_name=('cohort-latest_' if latest_cohort_mode(request.args.get('latest_cohort', request.args.get('keep_latest_cohort', 'yes'))) else '') + asset.name,
+                download_name=('cohort-latest_' if latest_cohort_mode(request.args.get('latest_cohort', request.args.get('keep_latest_cohort', 'yes'))) else '') + download_name,
             )
             response.headers['Cache-Control'] = 'no-store'
             response.headers['X-metaUro-Source'] = source
@@ -779,7 +784,7 @@ def evidence(source, path):
                 b'    function storedLanguage() {',
                 b"    function storedLanguage() {\n        const requested = new URL(window.location.href).searchParams.get('lang');\n        if (SUPPORTED_LANGUAGES.has(requested)) return requested;",
             )
-            body = body.replace(b'i18n-translations.json?v=1.4', b'i18n-translations.json?v=20261022-pooling-counts')
+            body = body.replace(b'i18n-translations.json?v=1.4', b'i18n-translations.json?v=20261225-intake')
         if path == 'static/script.js':
             body = body.replace(b'    function updateLastUpdated(ts = null) {', b'    function updateLastUpdated(ts = null) {\n        if (elements.lastUpdated?.dataset.publishedAt) return;')
             body = body.replace(b"setSelectedExposure('Vitamin A');", b"setSelectedExposure(new URL(location.href).searchParams.get('exposure') || 'Vitamin A');")
@@ -789,6 +794,7 @@ def evidence(source, path):
                 b"'Quality Score', 'VERIFY', 'Exclusion Flags'",
             )
             body = _patch_jbi_tooltip_script(body)
+            body = patch_intake_filter(body)
             if source == 'metaPee':
                 body = _patch_urinary_pooling_script(body)
     elif 'text/css' in content_type:
@@ -796,6 +802,7 @@ def evidence(source, path):
     elif 'application/json' in content_type and body and request.method != 'HEAD' and status not in {204, 304}:
         payload = json.loads(body)
         if path in {'analyze', 'reanalyze'} and isinstance(payload, dict):
+            annotate_intake_rows(payload)
             current_pooling_interpretation(payload, source)
             interpretation = current_egger_interpretation(payload, analysis_request)
             if interpretation is not None:

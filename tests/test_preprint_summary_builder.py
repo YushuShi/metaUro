@@ -24,7 +24,7 @@ def harness(tmp_path,monkeypatch):
     folder=root/'summary/yes/preprints_included';folder.mkdir(parents=True)
     monkeypatch.setattr(summary_outputs,'cache_dir',lambda *a:cache);monkeypatch.setattr(summary_outputs,'summary_dir',lambda *a:folder)
     monkeypatch.setattr(preprint_ui,'applicable_preprint_contexts',lambda *a:[]);monkeypatch.setattr(preprint_ui,'write_preprint_summary_seal',lambda *a:None)
-    for relative in ('app.py','source_worker.py','summary_outputs.py','scripts/build_preprint_summaries.py','scripts/build_cohort_summaries.py','runtime_code/manifest.json','runtime_code/MetaVir/analysis_settings_backend.py','runtime_code/metaPee/analysis_settings_backend.py','prostate_scopes.py','cohort_identity.py'):
+    for relative in ('app.py','source_worker.py','summary_outputs.py','intake_view.py','display_localization.py','scripts/build_preprint_summaries.py','scripts/build_cohort_summaries.py','runtime_code/manifest.json','runtime_code/MetaVir/analysis_settings_backend.py','runtime_code/metaPee/analysis_settings_backend.py','prostate_scopes.py','cohort_identity.py'):
         item=root/relative;item.parent.mkdir(parents=True,exist_ok=True);item.write_text('fixture')
     renderer=types.ModuleType('metauro_cohort_summary_builder');state={'calls':0,'finalized':0,'fail':False}
     def native_summary(*a):

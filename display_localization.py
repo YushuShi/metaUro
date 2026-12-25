@@ -1,6 +1,17 @@
-"""Presentation-only Chinese terminology; canonical research data are untouched."""
+"""Presentation-only terminology; canonical research data are untouched."""
 import re
 from functools import wraps
+
+
+INTAKE_SUBTITLE = {
+    'en': 'Dietary intake or supplement only',
+    'zh-CN': '仅限膳食摄入或补充剂使用',
+    'zh-TW': '僅限膳食攝取或補充劑使用',
+    'es': 'Solo ingesta alimentaria o uso de suplementos',
+    'fr': 'Apports alimentaires ou prise de compléments uniquement',
+    'nl': 'Alleen voedingsinname of supplementgebruik',
+    'ko': '식이 섭취 또는 보충제 사용만 포함',
+}
 
 
 def chinese_display(value, locale):
@@ -27,6 +38,8 @@ def install_plot_localization(module):
     for key in ('PLOT_STRINGS', 'CATEGORY_LABELS', 'GUT_EXPOSURE_LABELS', 'STYLE_STRINGS'):
         if hasattr(module, key):
             setattr(module, key, normalize_catalog(getattr(module, key)))
+    if 'dietary_subtitle' in getattr(module, 'PLOT_STRINGS', {}):
+        module.PLOT_STRINGS['dietary_subtitle'].update(INTAKE_SUBTITLE)
     if hasattr(module, '_site_catalog'):
         original = module._site_catalog
         @wraps(original)

@@ -428,11 +428,11 @@ def test_alcohol_rcc_reports_and_pooled_estimates_are_labeled_separately(client)
 def test_urinary_script_keeps_estimate_and_publication_labels_on_toggles(client):
     page = BeautifulSoup(client.get('/evidence/urinary/').data, 'html.parser')
     script_tag = page.select_one('script[src*="/static/script.js"]')
-    assert script_tag['src'].endswith('?v=20261022-pooling-counts')
+    assert script_tag['src'].endswith('?v=20261225-intake')
     i18n_tag = page.select_one('script[src*="/static/i18n.js"]')
-    assert i18n_tag['src'].endswith('?v=20261022-pooling-counts')
+    assert i18n_tag['src'].endswith('?v=20261225-intake')
     i18n_script = client.get(i18n_tag['src']).get_data(as_text=True)
-    assert 'i18n-translations.json?v=20261022-pooling-counts' in i18n_script
+    assert 'i18n-translations.json?v=20261225-intake' in i18n_script
     script = client.get(script_tag['src']).get_data(as_text=True)
     assert 'const reportAware = /^The pooled analysis of' in script
     assert 'template.replace(\'The pooled analysis of {count} studies yielded\',' in script

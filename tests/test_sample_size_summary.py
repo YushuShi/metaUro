@@ -15,7 +15,36 @@ class Worker:
         return 200,[],json.dumps(dict(disease='Prostate cancer',baseline_percent=5,panels=self.panels)).encode()
 
 class SampleSizeSummaryTests(unittest.TestCase):
+    def test_intake_planning_includes_supplements_but_retains_native_quality_checks(self):
+        from sample_size_summary_web import _frame
+
+        def estimate(pmid, measurement, evidence='', quality='Good'):
+            return {'PMID': pmid, 'Quality Score': quality, 'Effect Type': 'RR',
+                    'Effect Size': .9, 'Lower CI': .8, 'Upper CI': 1.1,
+                    'exposure_measurement_type': measurement,
+                    'exposure_measurement_supporting_text': evidence}
+
+        rows = [
+            estimate('1', 'dietary_intake'),
+            estimate('2', 'supplement'),
+            estimate('3', 'mixed', 'Total vitamin D from food and supplements'),
+            estimate('4', 'human_biospecimen'),
+            estimate('5', 'unclear'),
+            estimate('6', 'mixed', 'Combined plasma and dietary carotenoid score'),
+            estimate('7', 'supplement', quality='Fair'),
+        ]
+        restricted = _frame(rows, dietary=True)
+        self.assertEqual(restricted['PMID'].tolist(), ['1', '2', '3'])
+        self.assertEqual(restricted['exposure_measurement_type'].tolist(),
+                         ['dietary_intake', 'supplement', 'mixed'])
+        self.assertEqual(_frame(rows, dietary=False)['PMID'].tolist(),
+                         ['1', '2', '3', '4', '5', '6'])
+
     def setUp(self):
+        # A release-matched default snapshot must not bypass these worker fixtures.
+        self.defaults_patch = patch.dict(app.app.config, SAMPLE_SIZE_DEFAULTS_DISABLED=True)
+        self.defaults_patch.start()
+        self.addCleanup(self.defaults_patch.stop)
         # Delegate contract fixtures do not need to hydrate assembled source files.
         self.catalog_patch=patch.object(app,'scope_catalog',return_value=[
             dict(id='bladder_cancer',label='Bladder cancer',source='metaPee'),

@@ -38,6 +38,8 @@ def test_saved_cards_escape_labels_and_apply_the_inclusive_cap():
                                           points=points if measurement == "all" else []))
     doc = Markup(render_default_panels(summary, 'disease<script>'))
     assert len(doc.elements('article')) == 4
+    assert 'Dietary intake or supplement only · Prospective' in doc.text
+    assert 'Dietary intake or supplement only · Retrospective' in doc.text
     assert len(doc.elements('svg')) == 2
     assert len(doc.elements('circle')) == 4
     assert len(doc.elements('sup')) == 2

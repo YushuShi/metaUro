@@ -156,6 +156,7 @@ def input_fingerprint(repo_root, source, mode):
     # Track the code actually used by these offline generators. Browser-only
     # changes and interactive request settings do not alter default summaries.
     inputs.add(repo / 'summary_outputs.py')
+    inputs.add(repo / 'intake_view.py')
     inputs.add(repo / 'cohort_identity.py')
     inputs.add(repo / 'cohort_summary_support.py')
     if (repo / 'data/cohort_record_metadata.json').exists(): inputs.add(repo / 'data/cohort_record_metadata.json')
@@ -253,6 +254,7 @@ def finalize_build(source_root, plot_root, manifest):
     expected_folder = active['stage'] if active else summary_dir(repo, source, mode)
     if folder != expected_folder:
         raise ValueError('Summary output must use its canonical directory')
+    manifest['dietary_view'] = 'Dietary intake or supplement only'
     declared = declared_artifacts(manifest)
     new_artifacts = {name: {'sha256': sha(folder / name), 'bytes': (folder / name).stat().st_size}
                      for name in sorted(declared)}
@@ -367,6 +369,37 @@ def _build_lock(folder):
             fcntl.flock(handle, fcntl.LOCK_UN)
 
 
+class _IntakeCache:
+    """Read a filtered study list without modifying the cache or its measurement labels."""
+
+    def __init__(self, path):
+        self.path = path
+
+    def read_text(self, encoding='utf-8'):
+        from intake_view import is_intake_estimate
+        payload = json.loads(self.path.read_text(encoding=encoding))
+        payload['studies'] = [row for row in payload.get('studies', []) if is_intake_estimate(row)]
+        return json.dumps(payload)
+
+
+def install_intake_summary(renderer):
+    """Select intake estimates before native eligibility, cohort selection and pooling.
+
+    Both immutable renderers read a JSON cache via path.read_text(). Supply the
+    selected studies to their all-measurement path to bypass the old food-only
+    check. The callers retain the dietary dataset key for files and audit logs.
+    """
+    if getattr(renderer, '_intake_summary_installed', False):
+        return
+    original = renderer.summarize_cache
+
+    def summarize(path, disease, exposure, dietary):
+        return original(_IntakeCache(path) if dietary else path, disease, exposure, False)
+
+    renderer.summarize_cache = summarize
+    renderer._intake_summary_installed = True
+
+
 def run_summary_build(source_root, cache_root, plot_root, languages, builder):
     """Build inside summary/ and replace a complete mode under a stable lock."""
     repo = metauro_root(source_root)
@@ -388,6 +421,8 @@ def run_summary_build(source_root, cache_root, plot_root, languages, builder):
             install_plotting(renderer, plot_localization)
     from runtime_code.summary_pi_style import install as install_summary_pi
     renderer = sys.modules.get(builder.__module__)
+    if renderer is not None and hasattr(renderer, 'summarize_cache'):
+        install_intake_summary(renderer)
     if renderer is not None and hasattr(renderer, '_draw_bounded_interval'):
         install_summary_pi(renderer)
     cache, folder, mode = resolve_build_paths(source_root, cache_root, plot_root)

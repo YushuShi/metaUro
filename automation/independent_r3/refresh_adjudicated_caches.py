@@ -36,11 +36,8 @@ def refresh(source):
         if is_scope(disease):
             disease = "Prostate cancer excluding aggressive"
         exposure = packet["exposure"]
-        saved_headline = packet.get("headline") or {}
-        baseline = settings.resolve_baseline(catalog, disease, None, opts)
-        if saved_headline.get("baseline_risk") is not None:
-            risk = saved_headline["baseline_risk"]
-            baseline.update(p0=risk, risk_percent=risk*100, available=True, identity_approximation=False)
+        reference = "Prostate cancer" if is_scope(packet.get("disease") or packet["cancer"]) else disease
+        baseline = settings.resolve_baseline(catalog, reference, None, opts)
         key = json.dumps([disease, exposure, baseline.get("p0"), candidates], sort_keys=True)
         if key not in memo:
             context = {"settings":opts, "baseline":baseline, "disease":disease, "exposure":exposure,

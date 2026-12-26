@@ -77,9 +77,6 @@ def _calculate(repo, scope, relative, item, policy):
     catalog = ui._read(repo/'static/seer-baseline.json')
     options = settings.normalize_settings(None, catalog)
     baseline = settings.resolve_baseline(catalog, disease, None, options)
-    previous = (payload.get('headline') or {}).get('baseline_risk')
-    if previous is not None:
-        baseline.update(p0=previous, risk_percent=previous*100, available=True, identity_approximation=False)
     context = {'settings':options, 'baseline':baseline, 'disease':disease, 'exposure':exposure,
                'repository':'metaUro', 'quality_filter':'Moderate+', 'min_cases':0,
                'pooled_plot_rows':[], 'pooled_study_keys':set()}

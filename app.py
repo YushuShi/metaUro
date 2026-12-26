@@ -15,7 +15,7 @@ from source_worker import SOURCES, workers
 from preprint_ui import install_status_endpoint,request_bool
 from study_selection import build_selection_flow, selection_catalog
 from automation.sync_sources import assembled_source, load_overlay, bound, sha
-from summary_outputs import ensure_current, summary_dir, summary_mode, latest_cohort_mode
+from summary_outputs import ensure_current, summary_dir, summary_mode, latest_cohort_mode, summary_view_dir
 
 ROOT = Path(__file__).resolve().parent
 app = Flask(__name__)
@@ -44,8 +44,21 @@ from display_localization import normalize_catalog
 from intake_ui import INTAKE_TRANSLATIONS, annotate_intake_rows, apply_intake_labels, patch_intake_filter
 from sex_ui import patch_sex_refresh
 
+SUMMARY_RISK = 'Fixed SEER baseline risk over 10 years from age 60'
+SUMMARY_APPROXIMATION = 'No matching 10-year SEER risk is available for this subtype at age 60. The summary uses the rare-disease approximation.'
+
 UI_LABEL_TRANSLATIONS = {
     **INTAKE_TRANSLATIONS,
+    SUMMARY_RISK: {
+        'zh-CN': '固定采用 SEER 从 60 岁起的 10 年基线风险',
+        'zh-TW': '固定採用 SEER 從 60 歲起的 10 年基準風險',
+        'nl': 'Vast SEER-basisrisico over tien jaar vanaf 60 jaar',
+        'ko': '60세부터 10년간의 고정 SEER 기저 위험도'},
+    SUMMARY_APPROXIMATION: {
+        'zh-CN': 'SEER 未提供该亚型从 60 岁起的 10 年风险。汇总分析采用罕见病近似法。',
+        'zh-TW': 'SEER 未提供該亞型從 60 歲起的 10 年風險。彙整分析採用罕見疾病近似法。',
+        'nl': 'Voor dit subtype is geen SEER-risico over tien jaar vanaf 60 jaar beschikbaar. De samenvatting gebruikt de benadering voor zeldzame ziekten.',
+        'ko': '이 아형은 60세부터 10년간의 SEER 위험도가 없어 요약 분석에서 희귀 질환 근사법을 사용합니다.'},
     'Bladder, kidney, renal pelvis, and prostate cancers.': {'zh-CN':'膀胱癌、肾癌、肾盂癌及前列腺癌。','zh-TW':'膀胱癌、腎癌、腎盂癌及攝護腺癌。','nl':'Blaas-, nier-, nierbekken- en prostaatkanker.','ko':'방광암, 신장암, 신우암 및 전립선암.'},
     'Settings': {'zh-CN': '设置', 'zh-TW': '設定', 'nl': 'Instellingen', 'ko': '설정'},
     'Study selection': {'zh-CN': '研究筛选', 'zh-TW': '研究篩選', 'nl': 'Studieselectie', 'ko': '연구 선정'},
@@ -544,9 +557,22 @@ def decorate_html(body, source, path):
         for node in downloads:
             if node is not combined and node.parent:
                 node.decompose()
-        for note in soup.select('.summary-method-note'):
-            if note.get_text(' ', strip=True).startswith('Summary eligibility:'):
-                note.decompose()
+        if form:
+            folder = summary_view_dir(ROOT, source, summary_mode(ctx['include_subexposures']),
+                                      latest, request_bool(request.args.get('include_preprints')))
+            published = json.loads((folder / 'summary_manifest.json').read_text())
+            scope = published['scopes'].get(ctx['current']['id'], {})
+            metadata = published['sources'].get(source, {}).get('metadata', {})
+            risks = metadata.get('summary_baseline', {}).get('risk_percent', {})
+            if scope.get('label') in risks:
+                percent = risks[scope['label']]
+                note = soup.new_tag('p', attrs={'class':'summary-reference-risk'})
+                note.string = SUMMARY_APPROXIMATION if percent is None else SUMMARY_RISK
+                if percent is not None:
+                    value = soup.new_tag('strong', attrs={'translate':'no'})
+                    value.string = f' ({percent:g}%)'
+                    note.append(value)
+                form.insert_after(note)
     apply_intake_labels(soup)
     config = dict(source=source, prefix=ctx['prefix'], current=ctx['current'], scopes=ctx['scopes'], page=ctx['page'], track=ctx['track'])
     bootstrap = soup.new_tag('script')

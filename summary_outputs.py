@@ -255,6 +255,8 @@ def finalize_build(source_root, plot_root, manifest):
     if folder != expected_folder:
         raise ValueError('Summary output must use its canonical directory')
     manifest['dietary_view'] = 'Dietary intake or supplement only'
+    if active and active.get('baseline'):
+        manifest['summary_baseline'] = active['baseline']
     declared = declared_artifacts(manifest)
     new_artifacts = {name: {'sha256': sha(folder / name), 'bytes': (folder / name).stat().st_size}
                      for name in sorted(declared)}
@@ -400,6 +402,58 @@ def install_intake_summary(renderer):
     renderer._intake_summary_installed = True
 
 
+@contextmanager
+def summary_risks(renderer, source_root):
+    """Use the interactive default for all offline renderers, including opt-in views.
+
+    The original engines use lifetime risks outside a request. Bind the risk
+    only while the isolated summary process renders. Keep the native special
+    handling of aggressive-only evidence inherited by a general prostate pool.
+    """
+    from functools import lru_cache
+    import analysis_settings_backend as settings
+    from prostate_scopes import is_scope, GENERAL
+
+    catalog = json.loads((Path(source_root) / 'static/seer-baseline.json').read_text())
+    options = settings.normalize_settings({'age': 60, 'years': 10, 'baseline_source': 'seer'}, catalog)
+    info = {k: options[k] for k in ('baseline_source', 'age', 'years', 'sex', 'race')}
+    info['risk_percent'] = {}
+    info['missing_risk'] = 'rare_disease_approximation'
+    engine = renderer.meta_analysis
+    native_baseline = engine.baseline_risk_for_disease
+    native_cases = renderer.analysis_cases
+    native_conversion = engine.convert_ratio_to_rr
+
+    @lru_cache(maxsize=None)
+    def baseline(disease):
+        reference = GENERAL if is_scope(disease) else disease
+        result = settings.resolve_baseline(catalog, reference, None, options)
+        if reference in (GENERAL, 'Bladder cancer', 'Kidney and renal pelvis cancer') and not result['available']:
+            raise ValueError(f'Missing 10-year SEER risk at age 60 for {reference}')
+        info['risk_percent'][disease] = result['risk_percent']
+        return result['p0']
+
+    def convert(value, kind, risk, **kwargs):
+        if risk is None:
+            return settings.ratio_to_rr(value, engine.normalize_effect_type(kind) or kind, None)
+        return native_conversion(value, kind, risk, **kwargs)
+
+    def cases(frame, disease):
+        # Keep observed counts. Recompute missing counts from the new p0,
+        # discarding any imputation from an older cached reference period.
+        return native_cases(frame.drop(columns=['Estimated Cases'], errors='ignore'), disease)
+
+    try:
+        engine.baseline_risk_for_disease = baseline
+        engine.convert_ratio_to_rr = convert
+        renderer.analysis_cases = cases
+        yield info
+    finally:
+        engine.baseline_risk_for_disease = native_baseline
+        engine.convert_ratio_to_rr = native_conversion
+        renderer.analysis_cases = native_cases
+
+
 def run_summary_build(source_root, cache_root, plot_root, languages, builder):
     """Build inside summary/ and replace a complete mode under a stable lock."""
     repo = metauro_root(source_root)
@@ -437,7 +491,12 @@ def run_summary_build(source_root, cache_root, plot_root, languages, builder):
             if folder.exists():
                 shutil.copytree(folder, stage, dirs_exist_ok=True,
                                 ignore=shutil.ignore_patterns('.build.lock'))
-            manifest = builder(cache, stage, languages)
+            if renderer is not None and hasattr(renderer, 'summarize_cache'):
+                with summary_risks(renderer, source_root) as risk_info:
+                    _ACTIVE_BUILD.get()['baseline'] = risk_info
+                    manifest = builder(cache, stage, languages)
+            else:
+                manifest = builder(cache, stage, languages)
             if (input_fingerprint(repo, source, mode) != fingerprint
                     or not _current(stage, fingerprint, source)):
                 raise RuntimeError('Summary inputs changed during generation or outputs failed verification')

@@ -37,6 +37,12 @@ def _pool(namespace, repo, scope, exposure, rows, baseline, settings, dietary):
         pooled = context.get('rows', [])
     else:
         from analysis_settings_backend import _ACTIVE
+        if repo.name == 'metaPee':
+            from analysis_settings_backend import resolve_baseline, ratio_to_rr
+            from automation.sex_standardization import request_frame
+            request_frame(frame, {'settings': settings, 'disease': scope['disease'],
+                                  'sex_catalog': _read(repo / 'static/seer-baseline.json')},
+                          resolve_baseline, ratio_to_rr)
         context = {'settings': settings, 'baseline': baseline, 'repository': repo.name,
                    'disease': scope['disease'], 'exposure': exposure, 'quality_filter': 'Moderate+',
                    'min_cases': 0, 'pooled_plot_rows': []}

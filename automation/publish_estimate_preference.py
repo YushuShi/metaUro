@@ -193,11 +193,11 @@ def rebuild(mode):
             ensure_current(ROOT, source, mode, keep_latest_cohort=latest)
 
 
-def impact():
+def impact(base=BASE, audit=AUDIT):
     from automation.measurement_impact import _read, _totals, FIELDS, PRIMARY, DEFAULT, PREFIX
     def git(*args):
         return subprocess.check_output(["git", *args], cwd=ROOT)
-    paths = {Path(name) for name in git("ls-tree", "-r", "--name-only", BASE, "--", "summary")
+    paths = {Path(name) for name in git("ls-tree", "-r", "--name-only", base, "--", "summary")
              .decode().splitlines() if name.endswith(".xlsx")}
     if not paths or paths != {p.relative_to(ROOT) for p in (ROOT / "summary").rglob("*.xlsx")}:
         raise ValueError("Unexpected workbook inventory")
@@ -205,7 +205,7 @@ def impact():
     changes = []
     for path in sorted(paths):
         disease, group = path.stem.removeprefix(PREFIX).rsplit("_", 1)
-        before, old_settings = _read(git("show", f"{BASE}:{path}"), path)
+        before, old_settings = _read(git("show", f"{base}:{path}"), path)
         after, new_settings = _read((ROOT / path).read_bytes(), path)
         if old_settings != new_settings:
             raise ValueError(f"Unexpected scope change: {path}")
@@ -219,14 +219,14 @@ def impact():
             line = [str(path.parent.relative_to("summary")), disease, group, exposure]
             line.extend(value.get(k) for k in FIELDS for value in (a, b))
             changes.append(line)
-    with (AUDIT / "result_changes.csv").open("w", newline="") as stream:
+    with (audit / "result_changes.csv").open("w", newline="") as stream:
         writer = csv.writer(stream, lineterminator="\n")
         writer.writerow(["view", "disease", "measurement", "exposure"] +
                         [f"{period}_{k}" for k in FIELDS for period in views])
         writer.writerows(changes)
     report = {period: {group: _totals(v) for group, v in modes.items()} for period, modes in views.items()}
     report.update(workbooks=len(paths), changed_rows=len(changes))
-    write(AUDIT / "impact.json", report)
+    write(audit / "impact.json", report)
 
 
 def audit_views():

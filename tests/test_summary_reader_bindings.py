@@ -118,7 +118,28 @@ def test_packaged_release_serves_bound_summaries_without_rebuilding(monkeypatch)
     root = SCRIPT.parents[1]
     status = preprint_ui.preprint_status(root)
     assert status['available'] and status['status'] == 'complete'
-    assert status['contexts'] > 0 and status['records'] > 0
+    # A journal adjudication can supersede the last accepted preprint.
+    # Require an explicit decision for each missing recovery, and verify the
+    # opt-in assets below even when the UI resolves to the journal-only view.
+    from automation.sync_sources import load_overlay
+    manifest = preprint_ui._read_manifest(root)
+    accepted = [c for c in manifest['contexts'] if preprint_ui._accepted(c)]
+    assert accepted
+    pending = []
+    for context in accepted:
+        source = context['selector']['source_repo']
+        decisions = load_overlay(root, source).get('r3_adjudication', {})
+        if context['review_context_id'] not in decisions.get('superseded_preprint_context_ids', []):
+            pending.append(context)
+    assert status['contexts'] == len(pending)
+    assert status['records'] == sum(len(c.get('native_rows') or []) or int(c.get('native_row_count') or 0)
+                                    for c in pending)
+    if pending:
+        assert status['records'] > 0
+    else:
+        for mode in ('yes','no'):
+            assert summary_outputs.summary_view_dir(root, 'MetaVir', mode, True, True) == (
+                root / 'summary' / mode / 'cohort_latest')
     for mode in ('yes', 'no'):
         namespace = root / 'summary' / mode / 'preprints_included'
         for folder in (namespace, namespace / 'cohort_latest'):

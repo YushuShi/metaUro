@@ -227,9 +227,9 @@ randomization and genotype-interaction papers use their explicit exclusion codes
 
 For every value recovered or revised here, provide a short field-specific
 original-article excerpt, source full_text, the matching PMC URL, and a
-section/table/paragraph location. Return null for unchanged abstract values;
-the code merges them from the prior extraction. Prefer the most fully adjusted
-target-context estimate; never invent values. Supply q1-q13, with
+section/table/paragraph location. Extract all available fields for the chosen
+estimate, including comparison_type and its evidence. Leave unavailable fields
+null. Never borrow values from another population, model or contrast. Supply q1-q13, with
 non-applicable questions marked NA. Each reason must be one sentence. The code
 will determine poolability: total sample size, ratio effect, and a usable CI OR
 exact two-sided p value for that effect plus Moderate or Good JBI is poolable;
@@ -2923,6 +2923,15 @@ def run_second_track(
 
 
 def _merge_extractions(abstract: dict[str, Any], full_text: dict[str, Any]) -> dict[str, Any]:
+    if relaxed_policy.replaces_estimate(abstract, full_text):
+        # Preserve Sol-owned study descriptors, but no numerical fields or
+        # comparison evidence from a different estimate.
+        chosen = dict(full_text)
+        chosen["evidence"] = dict(full_text.get("evidence") or {})
+        for field in ("ethnicity", "location"):
+            chosen[field] = abstract.get(field)
+            chosen["evidence"][field] = (abstract.get("evidence") or {}).get(field)
+        return chosen
     merged = dict(abstract or {})
     full_evidence = full_text.get("evidence") or {}
     for field in EXTRACTION_FIELDS:
@@ -4450,6 +4459,8 @@ def write_canonical_exclusions(output_dir: Path, final_packet: dict[str, Any]) -
     return packet
 
 
+SECOND_INSTRUCTIONS += "\n" + monthly_profile.ESTIMATE_SELECTION
+FULL_TEXT_INSTRUCTIONS += "\n" + monthly_profile.ESTIMATE_SELECTION
 SECOND_INSTRUCTIONS += relaxed_policy.POLICY_INSTRUCTIONS
 FULL_TEXT_INSTRUCTIONS += relaxed_policy.POLICY_INSTRUCTIONS
 

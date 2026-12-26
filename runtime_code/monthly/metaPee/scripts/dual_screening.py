@@ -191,12 +191,11 @@ a supplement exposure.
 Keep the effect type and effect value exactly as reported by the paper; do not
 convert an OR or HR to an RR during extraction. Record gender as exactly Male,
 Female, Mixed, or NA; use NA when the abstract does not establish it. Record
-smoking status when stated and use null when unavailable. If the article reports
-different estimates by gender, or reports both dietary-intake and human-
-biospecimen exposure estimates, put the first estimate in extraction and every
-other unique gender-by-measurement estimate in additional_extractions. Use the
-most fully adjusted target estimate within each such stratum. Return an empty
-additional_extractions array when the article has no distinct extra stratum.
+smoking status when stated and use null when unavailable. After applying the
+estimate selection rule, put the first retained estimate in extraction and
+each remaining distinct sex-by-measurement estimate in additional_extractions.
+Use Mixed only for a joint analysis. Return an empty additional_extractions
+array when there is no distinct extra stratum.
 
 Numeric evidence may be written in words (for example, "sixty percent"), and a
 total sample can require combining counts stated in separate sentences. Treat a
@@ -236,12 +235,13 @@ randomization and genotype-interaction papers use their explicit exclusion codes
 
 For every value recovered or revised here, provide a short field-specific
 original-article excerpt, source full_text, the matching PMC URL, and a
-section/table/paragraph location. Return null for unchanged abstract values;
-the code merges them from the prior extraction. Prefer the most fully adjusted
-target-context estimate; never invent values. Preserve separate gender and
-dietary-intake versus human-biospecimen records in the same order as the abstract
-screen, adding newly found strata to additional_extractions. Record gender as
-Male, Female, Mixed, or NA and record smoking status when available. Keep the paper's original effect
+section/table/paragraph location. Extract all available fields for the chosen
+estimate, including comparison_type and its evidence. Leave unavailable fields
+null. Never borrow values from another population, model or contrast.
+Report gender and exposure_measurement_type for each retained estimate, even if
+unchanged. Use Mixed only for a joint estimate and omit its component strata.
+Put any other retained sex-by-measurement strata in additional_extractions.
+Record gender as Male, Female, Mixed, or NA and smoking status when available. Keep the paper's original effect
 type/value without OR/HR-to-RR conversion. Numeric wording, inferred totals,
 range dashes, and temporarily unmatched excerpts follow the detailed-screen
 rules above. Supply q1-q13, with
@@ -2063,7 +2063,18 @@ def _normalise_additional_extractions(
         raise ScreeningValidationError(
             "Each extraction must have a unique gender and exposure-measurement stratum"
         )
+    if required_source != "full_text":
+        _reject_overlapping_sexes(records)
     return records[1:]
+
+
+def _reject_overlapping_sexes(records):
+    keys = {extraction_stratum_key(record) for record in records}
+    if any(sex in {"male", "female"} and ("mixed", measurement) in keys
+           for sex, measurement in keys):
+        raise ScreeningValidationError(
+            "Return the joint estimate without its component sex-specific estimates"
+        )
 
 
 def extraction_records(item: dict[str, Any] | None) -> list[dict[str, Any]]:
@@ -3089,6 +3100,8 @@ def run_second_track(
 
 
 def _merge_extractions(abstract: dict[str, Any], full_text: dict[str, Any]) -> dict[str, Any]:
+    if relaxed_policy.replaces_estimate(abstract, full_text):
+        return dict(full_text)
     merged = dict(abstract or {})
     full_evidence = full_text.get("evidence") or {}
     for field in EXTRACTION_FIELDS:
@@ -3096,9 +3109,8 @@ def _merge_extractions(abstract: dict[str, Any], full_text: dict[str, Any]) -> d
         if value is None:
             continue
         if field == "gender":
-            # Gender is an R2-Sol field for MetaPee.  R3 Luna may recover
-            # quantitative/JBI evidence but must not replace Sol's value,
-            # including an explicit NA.
+            # Only matching strata are patched. A joint estimate replacing a
+            # sex-specific estimate is a separate record, handled below.
             continue
         if field == "needs_inversion" and not (
             full_text.get("comparison_type") and full_evidence.get("comparison")
@@ -3143,17 +3155,40 @@ def _merge_extraction_records(
     full_primary: dict[str, Any],
     full_additional: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """Merge full-text strata positionally, preserving the requested ordering."""
-    abstract_records = extraction_records(abstract_item)
+    """Match by sex and measurement, since a joint result can replace two rows."""
+    remaining = extraction_records(abstract_item)
     full_records = [full_primary, *full_additional]
+    _reject_overlapping_sexes(full_records)
     merged = []
-    for index in range(max(len(abstract_records), len(full_records))):
-        if index < len(abstract_records) and index < len(full_records):
-            merged.append(_merge_extractions(abstract_records[index], full_records[index]))
-        elif index < len(abstract_records):
-            merged.append(abstract_records[index])
-        else:
-            merged.append(full_records[index])
+    for record in full_records:
+        sex, measure = extraction_stratum_key(record)
+        matches = [row for row in remaining if extraction_stratum_key(row) == (sex, measure)]
+        if not matches and (sex == "na" or measure == "unclear"):
+            # A partial R3 update may fill only a uniquely identified R2 row.
+            matches = [row for row in remaining
+                       if (sex == "na" or extraction_stratum_key(row)[0] == sex)
+                       and (measure == "unclear" or extraction_stratum_key(row)[1] == measure)]
+            if len(matches) > 1:
+                raise ScreeningValidationError("Ambiguous full-text sex/measurement stratum")
+        if matches:
+            remaining.remove(matches[0])
+            record = _merge_extractions(matches[0], record)
+        merged.append(record)
+
+    # A newly reported joint result supersedes only the overlapping R2
+    # strata. Keep a separate biomarker or other measurement intact.
+    full_keys = {extraction_stratum_key(row) for row in merged}
+    for row in remaining:
+        sex, measure = extraction_stratum_key(row)
+        if ("mixed", measure) in full_keys:
+            continue
+        if (sex == "na" or measure == "unclear") and any(
+            (sex == "na" or sex == other_sex) and (measure == "unclear" or measure == other_measure)
+            for other_sex, other_measure in full_keys
+        ):
+            continue
+        merged.append(row)
+    _reject_overlapping_sexes(merged)
     keys = [extraction_stratum_key(record) for record in merged]
     if len(keys) != len(set(keys)):
         raise ScreeningValidationError(
@@ -4401,6 +4436,8 @@ def write_canonical_exclusions(output_dir: Path, final_packet: dict[str, Any]) -
     return packet
 
 
+SECOND_INSTRUCTIONS += "\n" + monthly_profile.ESTIMATE_SELECTION
+FULL_TEXT_INSTRUCTIONS += "\n" + monthly_profile.ESTIMATE_SELECTION
 SECOND_INSTRUCTIONS += relaxed_policy.POLICY_INSTRUCTIONS
 FULL_TEXT_INSTRUCTIONS += relaxed_policy.POLICY_INSTRUCTIONS
 

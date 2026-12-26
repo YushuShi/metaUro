@@ -42,6 +42,7 @@ SUMMARY_MANIFESTS = {
 }
 from display_localization import normalize_catalog
 from intake_ui import INTAKE_TRANSLATIONS, annotate_intake_rows, apply_intake_labels, patch_intake_filter
+from sex_ui import patch_sex_refresh
 
 UI_LABEL_TRANSLATIONS = {
     **INTAKE_TRANSLATIONS,
@@ -795,6 +796,7 @@ def evidence(source, path):
             )
             body = _patch_jbi_tooltip_script(body)
             body = patch_intake_filter(body)
+            body = patch_sex_refresh(body)
             if source == 'metaPee':
                 body = _patch_urinary_pooling_script(body)
     elif 'text/css' in content_type:

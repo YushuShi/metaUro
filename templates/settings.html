@@ -29,13 +29,18 @@
         <label class="settings-field" for="settings-baseline-source">Reference risk source<select id="settings-baseline-source"><option value="seer">Published SEER value</option><option value="manual">Manual risk</option></select></label>
         <label class="settings-field" for="settings-age">Starting age<select id="settings-age"></select></label>
         <label class="settings-field" for="settings-years">Observation years<select id="settings-years"></select></label>
-        <label class="settings-field" for="settings-sex">Sex<select id="settings-sex"></select></label>
+        <label class="settings-field" for="settings-sex">Sex<select id="settings-sex" aria-describedby="settings-sex-note"></select></label>
         <label class="settings-field" for="settings-race">Race / ethnicity<select id="settings-race"></select></label>
         <label class="settings-field settings-hidden" id="settings-manual-field" for="settings-manual-risk">Manual cumulative risk (%)<input type="number" id="settings-manual-risk" min="0.000001" max="99.999999" step="any" placeholder="e.g. 1.2" aria-describedby="settings-baseline-note"></label>
       </div>
       <div class="settings-risk-preview" aria-live="polite"><output id="settings-risk-value">Loading…</output><p id="settings-risk-context"></p></div>
       <p>Published choices use five-year age and interval steps and stop at attained age 90. SEER estimates account for competing death and serve as a reference-risk proxy, rather than a measured risk in an unexposed study group.</p>
-      <p>Sex and race/ethnicity select the reference population for baseline risk and effect conversion. Each study keeps its reported population details.</p>
+      {% if source == 'metaPee' %}
+      <p id="settings-sex-note"><strong>Both Sexes</strong> uses the published combined estimate when available. If a study reports separate male and female estimates only, metaUro combines them using sex-specific SEER risks and a population with equal numbers of men and women. If sex-specific risks are unavailable or you enter one manual risk, metaUro gives the two RRs equal weight.</p>
+      <p>Both Sexes also includes studies of one sex. <strong>Male</strong> and <strong>Female</strong> use the matching estimate first, then a published estimate for both sexes if needed. A study reporting only the opposite sex is excluded. Records with unknown sex remain eligible in all three analyses when a more specific estimate is unavailable. Sex and race/ethnicity also determine the SEER reference population.</p>
+      {% else %}
+      <p id="settings-sex-note">Prostate cancer analyses use the male reference population. Eligible estimates are prioritized in this order — male, published combined, then unknown sex. Race/ethnicity selects the corresponding SEER reference risk.</p>
+      {% endif %}
       <p id="settings-baseline-note" role="status" aria-live="polite"></p>
       <p class="uro-footnote">Manual risk is saved separately for each disease. A subtype never inherits its parent cancer’s baseline.</p>
     </section>

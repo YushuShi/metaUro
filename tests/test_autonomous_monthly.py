@@ -25,7 +25,7 @@ def scaffold(root):
         write(base/'Cached_results/fiber/cancer_incidence_true_all.json', {'studies':[study('1')]})
     write(root/'runtime_code/monthly/manifest.json', {'version':monthly.VERSION,'files':files})
     write(root/'updates/manifest.json', {'schema_version':1,'sources':{}})
-    for name in ('autonomous_scope.py','autonomous_projection.py','prostate_scope_results.py',
+    for name in ('autonomous_scope.py','autonomous_projection.py','estimate_preference.py','sex_standardization.py','prostate_scope_results.py',
                  'preprint_recovery_bridge.py','independent_r3/review_policy.py'):
         path = root/'automation'/name
         path.parent.mkdir(parents=True,exist_ok=True)
@@ -337,7 +337,8 @@ def test_retry_keeps_output_hashes_against_materialization_baseline(tmp_path,mon
     monkeypatch.setitem(sys.modules,'automation.monthly_ui',ui)
     import automation
     monkeypatch.setattr(automation,'monthly_ui',ui,raising=False)
-    policy=types.SimpleNamespace(pooling_rows=lambda rows:[r for r in rows if not r.get('display_only')])
+    policy=types.SimpleNamespace(pooling_rows=lambda rows:[r for r in rows if not r.get('display_only')],
+                                 eligible_for_selection=lambda r: not r.get('display_only'))
     original_import=projection.importlib.import_module
     monkeypatch.setattr(projection.importlib,'import_module',lambda name:policy if name=='scripts.subexposure_policy' else original_import(name))
     relative='combined/fiber/prostate_cancer_incidence_true_all.json'

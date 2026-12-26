@@ -47,7 +47,7 @@ Apply the supplied native repository criteria and requested outcome exactly;
 the new permission changes the full-text SOURCE, not scientific eligibility.
 Keep dietary intake, supplements, blood/tissue biomarkers and genetic proxies
 distinct. Do not label a trial of symptom treatment as incident disease.
-Prefer the native protocol's target contrast and most fully adjusted model.
+Apply the native protocol's population, contrast and model preferences in order.
 Preserve the published comparison and report its direction; do not invert any
 numeric value here. Do not derive CIs/P values, assume precision, infer missing
 case counts or analysis N from a different population, or combine cohorts.

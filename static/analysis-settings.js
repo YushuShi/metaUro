@@ -62,6 +62,25 @@
         save();sync();
     }
     function storageKey() {return `metaUro:${window.MetaUro.source}`;}
+    // Settings can be edited in another tab or while this page is in the
+    // browser's back/forward cache. Apply the saved sex without writing back
+    // the other tab's preferences or reusing the previous study selection.
+    function restoreEvidenceSex() {
+        if (!catalog || window.MetaUro?.page !== 'evidence') return;
+        let sex;
+        try {sex = JSON.parse(localStorage.getItem(storageKey()) || 'null')?.sex;}
+        catch (_) {return;}
+        if (sex === state.sex || !catalog.sexes?.some(item => item.id === sex)) return;
+        state.sex = sex;
+        sync();
+        window.dispatchEvent(new CustomEvent('analysissettingschange', {detail:get()}));
+    }
+    window.addEventListener('storage', event => {
+        if (event.key === storageKey()) restoreEvidenceSex();
+    });
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) restoreEvidenceSex();
+    });
     function save() {rememberBaseline();try {localStorage.setItem(storageKey(),JSON.stringify({...state,scope_baselines:scopeBaselines}));} catch (_) { /* Settings still work when browser storage is unavailable. */ }}
     function setField(key,value) {
         state[key] = ['keep_latest_cohort','include_preprints'].includes(key) ? value===true || value==='true' : ['age','years','manual_risk_percent','exposure_rate','controls_per_case'].includes(key) ? (value === '' ? null : Number(value)) : value;

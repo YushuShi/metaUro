@@ -40,6 +40,7 @@ def protocol(repo,outcome=None,disease=None,*,repo_root=None):
    p=root/'scripts/dual_screening.py';add(p,'SECOND_INSTRUCTIONS');add(p,'FULL_TEXT_INSTRUCTIONS');add(p,'POLICY_INSTRUCTIONS')
   else:add(p,'SECOND_SCREEN_INSTRUCTIONS');add(p,'FULL_TEXT_INSTRUCTIONS')
   for rel,name in [('scripts/poolability_policy.py','PROMPT'),('scripts/relaxed_poolability.py','POLICY_INSTRUCTIONS'),('scripts/dietary_only_policy.py','PROMPT'),('scripts/incidence_endpoint.py','PROMPT_RULE'),('scripts/incidence_endpoint_policy.py','PROMPT_RULE'),('scripts/population_scope.py','PROMPT_RULE'),('scripts/measurement_estimates.py','PROMPT')]:add(root/rel,name)
+  add(root/'automation/monthly_profile.py','ESTIMATE_SELECTION')
   if repo=='metaGut' and disease and any(t in disease.lower() for t in ['masld','nafld','nonalcoholic','metabolic dysfunction','crohn','ulcerative','inflammatory bowel']):
    scope_path=root/'scripts/run_nonmalignant_extension.py';tree=ast.parse(scope_path.read_text());ns={'re':re}
    for n in tree.body:

@@ -401,6 +401,9 @@ def enrich_cohort_records(rows, repo_root=None):
         row['cohort_provenance'] = {'identity_source': source, 'registry_status': record.get('status'),
                                     'registry_provenance': deepcopy(record.get('provenance'))}
         key = record_metadata_key(row)
+        source_effect = _text(row.get("cohort_source_effect_id"))
+        if source_effect and source_effect.lower() not in _UNKNOWN and source_effect != "-":
+            key = record_metadata_key({"Effect ID": source_effect})
         resolved = metadata.get('record_aliases', {}).get(key, key)
         if not isinstance(resolved, str):
             resolved = key

@@ -180,3 +180,25 @@ def complete(extraction, *, direction=True):
                 if not e.get(k): e[k]=v;e['comparison_labels_imputed']=True
         e.setdefault('needs_inversion',False)
     return e
+
+
+def replaces_estimate(abstract, full_text):
+    """A newly selected R3 contrast must not inherit the R2 CI, N or P."""
+    if not abstract:
+        return False
+    fields = ("effect_size", "effect_type", "adjusted_model", "exposure_measurement_type",
+              "comparison_type", "comparison_group", "reference_group", "unit", "scale")
+    for field in fields:
+        if field.startswith("comparison") and (abstract.get("direction_imputed") or full_text.get("direction_imputed")):
+            continue
+        earlier, later = (row.get(field) for row in (abstract, full_text))
+        if earlier is None or later is None:
+            continue
+        if field == "effect_size":
+            if float(earlier) != float(later):
+                return True
+            continue
+        a, b = (" ".join(str(value).casefold().split()) for value in (earlier, later))
+        if a and b and "unclear" not in (a, b) and a != b:
+            return True
+    return False

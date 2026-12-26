@@ -60,6 +60,7 @@ values. Recommend a stage only if original title/abstract resolves ALL flagged
 disputes with high confidence and a short exact supporting quote. Otherwise use
 UNRESOLVED and explain what needs full text or human review. Selecting a stage is
 a recommendation, never human approval. Return only the strict JSON schema."""
+INSTRUCTIONS += "\n" + monthly_profile.ESTIMATE_SELECTION
 
 
 def _digest(value: Any) -> str:
@@ -185,8 +186,8 @@ def _has_r3_source(row: dict) -> bool:
 def _claims(row: dict) -> dict:
     extraction = row.get("extraction") or {}
     return {"eligibility": _eligibility(row), "final_status": row.get("final_status") or row.get("full_text_status"),
-            "extraction": {key: extraction.get(key) for key in (*CLAIM_FIELDS, *IDENTITY_FIELDS)},
-            "additional_records": extraction.get("additional_records") or [],
+            "extraction": {key: extraction.get(key) for key in (*CLAIM_FIELDS, *IDENTITY_FIELDS, "comparison_type")},
+            "additional_records": row.get("additional_extractions") or extraction.get("additional_records") or [],
             "jbi": row.get("jbi"), "reason": row.get("reason"), "saved_excerpts": _excerpts(row)}
 
 
@@ -197,8 +198,8 @@ def _round_differences(left: dict, right: dict) -> list[str]:
     if _eligibility(left) and _eligibility(right) and _eligibility(left) != _eligibility(right):
         fields.append("eligibility")
     a, b = left.get("extraction") or {}, right.get("extraction") or {}
-    left_estimates = [a, *(a.get("additional_records") or [])]
-    right_estimates = [b, *(b.get("additional_records") or [])]
+    left_estimates = [a, *(left.get("additional_extractions") or a.get("additional_records") or [])]
+    right_estimates = [b, *(right.get("additional_extractions") or b.get("additional_records") or [])]
     # Compare uniquely aligned estimates, including shared nonprimary strata.
     # New full-text strata and missing values are additional information.
     def compatible(one, two):

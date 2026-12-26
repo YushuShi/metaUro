@@ -132,6 +132,7 @@ def _calculate(repo, scope, relative, item, policy):
 
 def refresh_ui(repo_root, run_dir, blocked_context_ids):
     from automation import monthly_ui as ui
+    from automation.estimate_preference import choose
     repo, run = Path(repo_root).resolve(), Path(run_dir).resolve()
     scope = ui._read(repo/'automation/monthly_config.json')['repository']
     delta = ui._accepted_delta(repo, run, blocked_context_ids)
@@ -172,6 +173,15 @@ def refresh_ui(repo_root, run_dir, blocked_context_ids):
                            display_only=True, policy_poolable=False, manual_poolable=False,
                            monthly_projection_hold='overlapping_publication',
                            subexposure_pooling_reason='Existing reviewed estimate from this publication is retained to avoid counting a correlated estimate twice.')
+        choose(incoming, policy.eligible_for_selection)
+        if scope == "metaPee" and len(incoming) > 1:
+            import analysis_settings_backend as settings
+            from automation.sex_standardization import assign_views, baselines
+            catalog = ui._read(repo / "static/seer-baseline.json")
+            disease = item["payload"].get("disease") or item["payload"].get("cancer")
+            risks = baselines(catalog, settings.normalize_settings(None, catalog), disease, settings.resolve_baseline)
+            assign_views(incoming, policy.eligible_for_selection, risks, settings.ratio_to_rr)
+            item["payload"]["studies"][len(old_rows):] = incoming
         if policy.pooling_rows(incoming):
             payload = _calculate(repo,scope,relative,item,policy)
         else:

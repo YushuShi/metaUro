@@ -33,6 +33,8 @@ def instructions(scope):
     if scope not in ("MetaVir", "metaPee"):
         raise ValueError("Unknown scope")
     base = "runtime_code/monthly/" + scope + "/scripts/"
+    policy = ROOT / "runtime_code/monthly" / scope / "automation/monthly_profile.py"
+    selection = constant(policy.read_text(), "ESTIMATE_SELECTION")
     dual = from_release(base + "dual_screening.py")
     rules = constant(dual, "SECOND_INSTRUCTIONS").split("Apply exactly one of these codes")[0]
     code_lines = [line for line in constant(dual, "SECOND_INSTRUCTIONS").splitlines() if line.startswith("S2-")]
@@ -52,11 +54,11 @@ def instructions(scope):
         "Use only the supplied article and its source components. Review every supplied page, table and supplement. "
         "Evaluate each supplied exposure and incident-cancer context independently. Mere associations with mortality, prognosis, "
         "prevalence or post-diagnosis outcomes are ineligible. Apply the source project's screening and JBI policies below.",
-        rules, *code_lines, endpoint,
+        rules, *code_lines, endpoint, selection,
         "Retain eligible studies when quantitative data are missing. Distinguish diet, supplements and circulating biomarkers, "
-        "preserve the actual reported measurement and separate eligible sex, subtype and measurement strata. A project dietary-only "
+        "preserve the actual reported measurement and separate eligible subtype and measurement strata. A project dietary-only "
         "display classification does not itself change eligibility, quality, design or effect values. "
-        "Select the most fully adjusted directly relevant primary estimate. Preserve original measure and direction. "
+        "Preserve original measure and direction. "
         "Never substitute cohort-wide N for an unknown analytic N, controls for total N, or a trend/interaction P for the selected estimate. "
         "Record directly reported effect size, type, lower/upper CI, its stated confidence level, analytic N, cases and P. "
         "Do not fill gaps by Wald calculations or other derivations in this independent extraction. Null means unavailable. "
@@ -71,7 +73,7 @@ def instructions(scope):
 "effect_type":null,"effect_size":null,"ci_lower":null,"ci_upper":null,"ci_level":null,"total_n":null,"cases":null,
 "p_value":null,"evidence":{"field_name":{"component":"exact component label","location":"page/table/section","snippet":"short verbatim evidence"}}}]}]}.
 Provide one result per input context. For EXCLUDE, provide an allowed S2 code, reason with source location, empty estimates, and null JBI.
-For INCLUDE, provide one primary estimate object, even if all numeric fields are null. Add independently reported eligible secondary strata as additional estimate objects.
+For INCLUDE, provide one primary estimate object, even if all numeric fields are null. Add only distinct secondary strata retained by the selection rules above.
 Use numbers for N, cases, point and CI. OR, RR, HR and IRR are canonical ratio measure codes. Preserve an exact p-value or its inequality.
 Each non-null effect_type, effect_size, ci_lower, ci_upper, total_n, cases, p_value or ci_level needs its own evidence key.
 The short snippet may be a table cell plus heading. A figure locator must name the panel and group. Never reproduce long passages.

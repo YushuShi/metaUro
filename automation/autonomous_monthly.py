@@ -130,7 +130,8 @@ def materialize(root, scope, work):
         shutil.copyfile(settings, work / settings.name)
     # Shared worker is copied into the isolated namespace, where its native
     # imports resolve exclusively against this pinned runtime and dataset.
-    for name in ("autonomous_scope.py", "autonomous_projection.py", "prostate_scope_results.py", "preprint_recovery_bridge.py"):
+    for name in ("autonomous_scope.py", "autonomous_projection.py", "estimate_preference.py", "sex_standardization.py",
+                 "prostate_scope_results.py", "preprint_recovery_bridge.py"):
         shutil.copyfile(root / "automation" / name, work / "automation" / name)
     shutil.copyfile(root / "automation/independent_r3/review_policy.py", work / "automation/review_policy.py")
     # The approved ASB rows already exist in the urinary evidence. Their

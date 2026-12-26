@@ -45,7 +45,9 @@ async function runtime({source='metapee',selector='disease',scope=0,blockedStora
         'settings-baseline-note','settings-exposure-rate-field','pooled-incidence'];
     for(const id of ids)nodes[id]=element(id);
     nodes['analysis-settings-dialog'].dataset.repository='metaUro';
-    const window={MetaUro:{source,prefix,page},dispatchEvent:event=>events.push(event),addEventListener(){}};
+    const listeners={};
+    const window={MetaUro:{source,prefix,page},dispatchEvent:event=>events.push(event),
+        addEventListener(name,fn){listeners[name]=fn;}};
     const sandbox={window,URL,URLSearchParams,document:{readyState:'complete',getElementById:id=>nodes[id]||null,
         createElement:tag=>element(tag),addEventListener(){}},
         location:{pathname:`${prefix}/`,search,href:`http://localhost${prefix}/${search}`,assign(url){redirects.push(url);},replace(url){redirects.push(url);}},
@@ -58,7 +60,7 @@ async function runtime({source='metapee',selector='disease',scope=0,blockedStora
     assert.ok(window.AnalysisSettings,'AnalysisSettings is exported');
     await Promise.race([window.AnalysisSettings.ready,new Promise((_,reject)=>setTimeout(()=>reject(Error('Settings.ready did not settle')),250))]);
     assert.deepEqual(fetches,[`${prefix}/static/seer-baseline.json`,`${prefix}/static/settings-exposure-hierarchy.json`],'catalogs use active source prefix');
-    return {settings:window.AnalysisSettings,nodes,events,catalog,redirects,select(index){
+    return {settings:window.AnalysisSettings,nodes,events,catalog,redirects,listeners,select(index){
         const next=option(index);Object.assign(nodes[selector],{value:next.value,selectedOptions:[next]});nodes[selector].dispatch('change');
     }};
 }
@@ -89,6 +91,22 @@ for(const selector of ['summary-scope','summary-disease'])test(`${selector} reso
     manual(app,7);app.select(1);assert.ok(Number.isNaN(app.settings.p0()));
     assert.equal(app.nodes['settings-disease-name'].textContent,'Renal cell carcinoma');
     manual(app,0.7);app.select(0);assert.equal(app.settings.p0(),0.07);
+});
+test('evidence view restored from history or another tab uses the new sex exactly once', async()=>{
+    storage.clear();
+    const app=await runtime({page:'evidence'}), key='metaUro:metapee';
+    const saved=JSON.stringify({sex:'male',age:70});
+    storage.set(key,saved);
+    app.listeners.storage({key:'metaUro:metavir'});
+    assert.equal(app.settings.get().sex,'both');
+    app.listeners.storage({key});
+    assert.equal(app.settings.get().sex,'male');
+    assert.equal(storage.get(key),saved);
+    app.listeners.pageshow({persisted:true});
+    storage.set(key,JSON.stringify({sex:'female'}));
+    app.listeners.pageshow({persisted:true});
+    assert.equal(app.nodes['settings-sex'].value,'female');
+    assert.deepEqual(app.events.filter(e=>e.type==='analysissettingschange').map(e=>e.detail.sex),['male','female']);
 });
 test('population preview, conversion, and persistence',async()=>{
     storage.clear();const app=await runtime();const before=app.settings.convert(2,'OR','RR');

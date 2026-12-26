@@ -590,7 +590,9 @@ def _project(result, context):
         for row in result['studies']:
             evaluated = _cohort_record_key(row) in context.get('cohort_evaluated_record_keys', set())
             excluded = _cohort_record_key(row) in context.get('cohort_excluded_record_keys', set())
-            row['Settings Pooling Selected'] = _study_key(row) in context['pooled_study_keys'] and not excluded
+            row['Settings Pooling Selected'] = (_study_key(row) in context['pooled_study_keys'] and not excluded
+                and row.get('subexposure_pooling_selected') is not False
+                and row.get('disease_hierarchy_pooling_selected') is not False)
             row['cohort_selection_evaluated'] = evaluated
             row['cohort_latest_excluded'] = excluded if evaluated else None
             if row['cohort_latest_excluded']:
@@ -660,6 +662,10 @@ def configure_meta_analysis(namespace):
             active['converter'] = lambda value, kind: namespace['convert_effect_to_rr'](value, kind, disease)
         all_frame = kwargs.get('df_all')
         all_frame = frame.copy(deep=True) if all_frame is None else all_frame.copy(deep=True)
+        if 'sex_catalog' in active:
+            from automation.sex_standardization import request_frame
+            for current in (frame, all_frame):
+                request_frame(current, active, resolve_baseline, ratio_to_rr)
         # Refresh request-local estimates before the user's optional cutoff.
         case_baseline = active['baseline']
         frame = project_frame(frame, case_baseline)
@@ -721,6 +727,7 @@ def install_app(app, meta_analysis, app_file):
         context = {'settings': settings, 'baseline': resolve_baseline(catalog, disease, data.get('subcategory'), settings),
                    'disease': disease, 'exposure': data.get('exposure', ''), 'repository': repo.name,
                    'quality_filter': data.get('quality_filter', 'Moderate+'), 'min_cases': min_cases}
+        context['sex_catalog'] = catalog
         g.seer_settings_token = _ACTIVE.set(context)
         g.seer_settings_context = context
         return None
